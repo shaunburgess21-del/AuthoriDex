@@ -326,7 +326,7 @@ describe("welcome checklist on the vote page", () => {
     assert.equal(votePage.includes("<OnboardingDrawer"), false);
     assert.equal(votePage.includes('toastLabel="New to voting?"'), false);
     assert.match(votePage, /<WelcomeTourHost/);
-    assert.match(votePage, /requestWelcomeTour\("replay"\)/);
+    assert.match(votePage, /requestWelcomeTour\("footer"\)/);
     assert.equal((checklist.match(/data-testid="vote-welcome-checklist"/g) ?? []).length, 1);
     assert.equal(checklist.includes("md:hidden"), false);
     assert.equal(checklist.includes("hidden md:"), false);

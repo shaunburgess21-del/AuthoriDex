@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useLayoutEffect, useRef, useState, type RefObject } from "react";
 import { createPortal } from "react-dom";
 import { AnimatePresence, motion } from "framer-motion";
+import { useWelcomeTourAutostart } from "@/hooks/useWelcomeTourAutostart";
 import { browserLocalStorage } from "@/lib/returningUserStrip";
 import { logFunnelEvent } from "@/lib/funnelTelemetry";
 import { isNativeApp } from "@/lib/nativeOAuth";
@@ -41,6 +42,8 @@ import {
   tourNextLabel,
   tourStepCopy,
   tourTargetScrolls,
+  tourTelemetrySource,
+  waitForSettledNode,
   withoutPractice,
   writeTourSeen,
   type PracticeCandidate,
@@ -262,59 +265,9 @@ async function waitForSwipeCarouselGone(): Promise<void> {
   }
 }
 
-const SETTLED_FRAMES = 4;
-
-/**
- * After the scroll finishes, the rect must sit still for several frames.
- * ResizeObserver and IntersectionObserver reset that count when the feed
- * spacer, an image, or a swapped virtualized node moves the target.
- */
+/** Spotlight settle. Same pipeline auto-start waits on before its idle gap. */
 async function waitForSettledRect(step: TourStepId): Promise<RectBox | null> {
-  let last = toBox(measureNode(step));
-  let stable = 0;
-  let dirty = false;
-  const mark = () => {
-    dirty = true;
-  };
-  const ro = typeof ResizeObserver !== "undefined" ? new ResizeObserver(mark) : null;
-  const io = typeof IntersectionObserver !== "undefined"
-    ? new IntersectionObserver(mark, { threshold: [0, 0.25, 0.5, 0.75, 1] })
-    : null;
-  let watching: HTMLElement | null = null;
-  const watch = (node: HTMLElement | null) => {
-    if (node === watching) return;
-    ro?.disconnect();
-    io?.disconnect();
-    watching = node;
-    if (!node) return;
-    ro?.observe(node);
-    if (node.parentElement) ro?.observe(node.parentElement);
-    const feed = node.closest("[data-testid='vote-mixed-feed']");
-    if (feed instanceof HTMLElement) ro?.observe(feed);
-    io?.observe(node);
-  };
-  watch(measureNode(step));
-  const started = performance.now();
-  while (performance.now() - started < 1600 && stable < SETTLED_FRAMES) {
-    await nextFrames(1);
-    const node = measureNode(step);
-    if (node !== watching) {
-      watch(node);
-      dirty = true;
-    }
-    const next = toBox(node);
-    if (dirty) {
-      dirty = false;
-      stable = 0;
-      last = next;
-      continue;
-    }
-    stable = sameBox(last, next) && next ? stable + 1 : 0;
-    last = next;
-  }
-  ro?.disconnect();
-  io?.disconnect();
-  return last;
+  return waitForSettledNode(() => measureNode(step));
 }
 
 /** Keep the hole on the live card, including after the feed replaces the node. */
@@ -460,11 +413,11 @@ function barWidth(value: number): string {
  * account menu navigates here); session storage holds that request.
  */
 export function WelcomeTourHost() {
+  useWelcomeTourAutostart();
   const reduce = usePrefersReducedMotion();
   const [phase, setPhase] = useState<TourPhase>({ status: "idle" });
   const [measured, setMeasured] = useState<{ step: TourStepId; rect: RectBox | null } | null>(null);
   const [bubbleHeight, setBubbleHeight] = useState(BUBBLE_HEIGHT_ESTIMATE);
-  const [practiceLive, setPracticeLive] = useState(false);
   const phaseRef = useRef(phase);
   phaseRef.current = phase;
   const bubbleRef = useRef<HTMLDivElement>(null);
@@ -472,6 +425,8 @@ export function WelcomeTourHost() {
   bubbleHeightRef.current = bubbleHeight;
   const endedRef = useRef(false);
   const practicePickRef = useRef<{ id: string; path: PracticeTargetPath } | null>(null);
+  const practiceRef = useRef<((side: "a" | "b") => void) | null>(null);
+  const onPracticeRef = useRef<(side: "a" | "b") => void>(() => {});
 
   const finish = useCallback((kind: "skip" | "complete") => {
     if (endedRef.current) return;
@@ -494,13 +449,29 @@ export function WelcomeTourHost() {
     endedRef.current = false;
     practicePickRef.current = null;
     clearTourPracticeSelection();
+    const armPractice = () => {
+      practiceRef.current = (side) => onPracticeRef.current(side);
+    };
+    armPractice();
     const store = browserLocalStorage();
-    if (store) armTourRealVote(store);
-    logFunnelEvent("tour_started", "vote", { source });
+    if (store) {
+      writeTourSeen(store);
+      armTourRealVote(store);
+    }
+    logFunnelEvent("tour_started", "vote", { source: tourTelemetrySource(source) });
     setWelcomeTourActive(true);
+    // A parent re-render from the tour flag can run this component with the
+    // previous phase and clear the ref. Put it back before the blocker waits.
+    armPractice();
     setMeasured(null);
-    setPracticeLive(false);
     setPhase(startRunning(source, true));
+  }, []);
+
+  useLayoutEffect(() => {
+    setTourPracticeHandler((side) => {
+      practiceRef.current?.(side);
+    });
+    return () => setTourPracticeHandler(null);
   }, []);
 
   useEffect(() => {
@@ -536,7 +507,6 @@ export function WelcomeTourHost() {
   useEffect(() => {
     if (phase.status !== "running" || !step) {
       setMeasured(null);
-      setPracticeLive(false);
       return;
     }
     const measuredStep = step;
@@ -552,7 +522,6 @@ export function WelcomeTourHost() {
     const practiceStep = measuredStep === "practice_tap" || measuredStep === "practice_reveal" || measuredStep === "your_turn";
     const run = async () => {
       try {
-      setPracticeLive(false);
       setMeasured(null);
       if (measuredStep === phase.steps[0]) {
         await delay(reduce ? 0 : 340);
@@ -655,15 +624,6 @@ export function WelcomeTourHost() {
   }, [phase.status, step, reduce, phase.status === "running" ? phase.steps[0] : null]);
 
   useEffect(() => {
-    if (step !== "practice_tap" || measured?.step !== "practice_tap") {
-      setPracticeLive(false);
-      return;
-    }
-    const timer = window.setTimeout(() => setPracticeLive(true), 400);
-    return () => window.clearTimeout(timer);
-  }, [step, measured]);
-
-  useEffect(() => {
     if (phase.status === "idle") return;
     const onKey = (event: KeyboardEvent) => {
       if (event.key !== "Escape") return;
@@ -692,14 +652,10 @@ export function WelcomeTourHost() {
     setPhase(moved);
   }, [complete]);
 
-  useEffect(() => {
-    if (phase.status !== "running" || step !== "practice_tap") {
-      setTourPracticeHandler(null);
-      return;
-    }
-    setTourPracticeHandler((side) => onPractice(side));
-    return () => setTourPracticeHandler(null);
-  }, [phase.status, step, onPractice]);
+  onPracticeRef.current = onPractice;
+  practiceRef.current = phase.status === "running" && step === "practice_tap"
+    ? (side) => onPracticeRef.current(side)
+    : null;
 
   const onNext = useCallback(() => {
     const current = phaseRef.current;
@@ -739,7 +695,7 @@ export function WelcomeTourHost() {
       names={readSideNames()}
       finale={step === "ready"}
       avoid={step === "your_turn" ? rect : null}
-      practice={step === "practice_tap" && practiceLive}
+      practice={step === "practice_tap"}
       onPractice={onPractice}
       title={copy.title}
       body={copy.body}
@@ -828,6 +784,16 @@ function TourOverlay({
 
   const onMeasureRef = useRef(onMeasureHeight);
   onMeasureRef.current = onMeasureHeight;
+  const practiceAt = useRef(0);
+  const acceptPractice = (side: "a" | "b") => {
+    const now = performance.now();
+    // pointerup and the click that follows it are one tap. A press that
+    // started on the screen blocker (before these buttons mounted) still
+    // counts on pointerup.
+    if (now - practiceAt.current < 80) return;
+    practiceAt.current = now;
+    onPractice(side);
+  };
 
   useLayoutEffect(() => {
     const node = bubbleRef.current;
@@ -852,7 +818,18 @@ function TourOverlay({
       data-welcome-tour-overlay=""
       data-native={native ? "true" : "false"}
     >
-      <div className="absolute inset-0" />
+      <div
+        className="absolute inset-0"
+        onPointerUp={(event) => {
+          if (!practice || !rect) return;
+          const x = event.clientX;
+          const y = event.clientY;
+          if (x < rect.left || y < rect.top || x > rect.left + rect.width || y > rect.top + rect.height) return;
+          event.preventDefault();
+          event.stopPropagation();
+          acceptPractice(x < rect.left + rect.width / 2 ? "a" : "b");
+        }}
+      />
       {finale ? (
         <div className="pointer-events-none absolute inset-0 bg-slate-950/40 dark:bg-black/55" data-testid="welcome-tour-finale-dim" />
       ) : null}
@@ -893,13 +870,13 @@ function TourOverlay({
             side="a"
             label="Practice tap, left side"
             rect={rect}
-            onPractice={onPractice}
+            onPractice={acceptPractice}
           />
           <PracticeSide
             side="b"
             label="Practice tap, right side"
             rect={rect}
-            onPractice={onPractice}
+            onPractice={acceptPractice}
           />
         </>
       ) : null}
@@ -999,7 +976,11 @@ function PracticeSide({
   onPractice: (side: "a" | "b") => void;
 }) {
   const width = rect.width / 2;
-  const armed = useRef(false);
+  const accept = (event: { preventDefault(): void; stopPropagation(): void }) => {
+    event.preventDefault();
+    event.stopPropagation();
+    onPractice(side);
+  };
   return (
     <button
       type="button"
@@ -1012,21 +993,8 @@ function PracticeSide({
         width,
         height: rect.height,
       }}
-      onPointerDown={(event) => {
-        armed.current = true;
-        event.stopPropagation();
-      }}
-      onPointerUp={(event) => {
-        if (!armed.current) return;
-        armed.current = false;
-        event.preventDefault();
-        event.stopPropagation();
-        onPractice(side);
-      }}
-      onClick={(event) => {
-        event.preventDefault();
-        event.stopPropagation();
-      }}
+      onPointerUp={accept}
+      onClick={accept}
     />
   );
 }
