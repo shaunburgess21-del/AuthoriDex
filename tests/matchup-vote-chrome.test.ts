@@ -20,23 +20,21 @@ describe("matchup picked-side chrome", () => {
     assert.equal(/\b(?:p|px|py|m|h|w|min-h|min-w|border-2|border-4|scale)-/.test(MATCHUP_UNPICKED_CLASS), false);
   });
 
-  it("frames a left pick in blue and a right pick in amber, with a glow and no white ring", () => {
+  it("frames either pick in the theme foreground, with a neutral glow and no side colour", () => {
     const left = matchupPickedFrameClass("a");
     const right = matchupPickedFrameClass("b");
 
-    assert.match(left, /border-blue-500/);
-    assert.match(left, /dark:border-blue-400/);
-    assert.match(left, /ring-blue-500\/60/);
-    assert.match(left, /rgba\(59,130,246,0\.55\)/);
-    assert.equal(left.includes("white"), false);
+    assert.equal(left, right);
+    assert.match(left, /\bborder-foreground\b/);
+    assert.match(left, /ring-2/);
+    assert.match(left, /ring-foreground\/60/);
+    assert.match(left, /dark:ring-foreground\/70/);
+    assert.match(left, /hsl\(var\(--foreground\)_\/_0\.55\)/);
+    assert.equal(/\b(?:border|ring)-(?:blue|amber)-/.test(left), false);
+    assert.equal(left.includes("#fff"), false);
+    assert.equal(left.includes("ring-white"), false);
     assert.equal(left.includes("slate-300"), false);
-
-    assert.match(right, /border-amber-500/);
-    assert.match(right, /dark:border-amber-400/);
-    assert.match(right, /ring-amber-500\/65/);
-    assert.match(right, /rgba\(245,158,11,0\.6\)/);
-    assert.equal(right.includes("white"), false);
-    assert.equal(right.includes("slate-300"), false);
+    assert.equal(/\b(?:border-2|border-4|p-|m-|h-|w-)/.test(left), false);
 
     assert.match(matchupPickedNameBarClass("a"), /bg-blue-100/);
     assert.match(matchupPickedNameBarClass("a"), /dark:bg-blue-950\/75/);
@@ -47,8 +45,10 @@ describe("matchup picked-side chrome", () => {
   it("keeps the check badge absolutely positioned and hidden from assistive tech", () => {
     assert.match(chrome, /aria-hidden="true"/);
     assert.match(chrome, /absolute top-2/);
-    assert.match(chrome, /side === "a"[\s\S]*left-2 bg-blue-600/);
-    assert.match(chrome, /right-2 bg-amber-600/);
+    assert.match(chrome, /bg-foreground text-background/);
+    assert.match(chrome, /shadow-foreground\/45/);
+    assert.match(chrome, /side === "a" \? "left-2" : "right-2"/);
+    assert.equal(/bg-(?:blue|amber)-600/.test(chrome), false);
     assert.match(chrome, /<Check /);
   });
 });
