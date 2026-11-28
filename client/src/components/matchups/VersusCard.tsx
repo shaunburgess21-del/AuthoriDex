@@ -23,7 +23,7 @@ import { getSentimentPollVotedPillStyle } from "@/lib/sentimentPollVoteDisplay";
 import { VoteCardHeader } from "@/components/vote/VoteCardHeader";
 import { CrowdLine, type CrowdLineShare } from "@/components/vote/CrowdLine";
 import { matchupResultsVisible } from "@/lib/matchupResults";
-import { practicePercentDataset } from "@/lib/welcomeTour";
+import { practicePercentDataset, useTourPracticeOverlay, type PracticeVoteState } from "@/lib/welcomeTour";
 import { choiceCrowdLine } from "@/lib/crowdLine";
 import { cn } from "@/lib/utils";
 import {
@@ -82,6 +82,7 @@ export function VersusCard({
   categoryMenuDisabled = false,
   showTypeCue = false,
   feedLayout = false,
+  tourVote,
 }: {
   matchup: VersusCardMatchup;
   userVote: string | null;
@@ -107,15 +108,22 @@ export function VersusCard({
   showTypeCue?: boolean;
   /** Mixed All feed only: fill a fixed desktop row and pin the vote bar. */
   feedLayout?: boolean;
+  /**
+   * Ballot the welcome tour should trust. Omit to derive it from `userVote`.
+   * `unknown` while GET /api/matchups/user-votes has not answered.
+   */
+  tourVote?: PracticeVoteState;
 }) {
-  const hasVoted = userVote !== null;
+  const practiceOverlay = useTourPracticeOverlay(matchup.id);
+  const shownVote = practiceOverlay ? null : userVote;
+  const hasVoted = shownVote !== null;
   const crowd = choiceCrowdLine(
     [
       { key: "option_a", percent: matchup.optionAPercent },
       { key: "neutral", percent: matchup.neutralPercent ?? 0 },
       { key: "option_b", percent: matchup.optionBPercent },
     ],
-    userVote,
+    shownVote,
   );
   const crowdShare: CrowdLineShare | null =
     crowd && matchup.slug
@@ -127,13 +135,15 @@ export function VersusCard({
         }
       : null;
   const showResults = matchupResultsVisible({
-    userVote,
+    userVote: shownVote,
     isActive: matchup.isActive,
     visibility: matchup.visibility,
   });
-  const votedA = userVote === "option_a";
-  const votedB = userVote === "option_b";
-  const votedNeutral = userVote === "neutral";
+  const votedA = shownVote === "option_a";
+  const votedB = shownVote === "option_b";
+  const votedNeutral = shownVote === "neutral";
+  const tourVoteAttr: PracticeVoteState =
+    tourVote ?? (userVote != null && userVote !== "" ? "voted" : "unvoted");
   const [discussionOpen, setDiscussionOpen] = useState(false);
   const showDiscussion = enableDiscussion && !!matchup.slug;
   const isMobile = useIsMobile();
@@ -200,6 +210,9 @@ export function VersusCard({
     <div
       ref={neutralNudge.cardRef}
       data-welcome-tour-h2h=""
+      data-matchup-id={matchup.id}
+      data-tour-vote={tourVoteAttr}
+      data-tour-practice-overlay={practiceOverlay ? "true" : undefined}
       data-option-a-text={matchup.optionAText}
       data-option-b-text={matchup.optionBText}
       {...(practicePercentDataset(matchup.optionAPercent, matchup.optionBPercent) ?? {})}

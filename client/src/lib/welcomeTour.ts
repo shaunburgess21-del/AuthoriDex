@@ -8,6 +8,10 @@ import { VOTE_FEED_RELEASE_MATCHUP } from "@/lib/voteMixedFeed";
  * "Show me how" control, or a replay link queues a request. Skip and
  * completion both write the seen flag. A practice tap is a local choice:
  * it does not call a vote API, the anon budget, credits, XP, or scoring.
+ *
+ * A prior vote does not start or block the tour. The checklist row
+ * "Vote on a card" can tick from the anonymous budget (`used >= 1`) or
+ * from GET /api/me/votes, and that tick only paints the checklist.
  */
 
 export const WELCOME_TOUR_SEEN_KEY = "voxdex_welcome_tour_seen";
@@ -105,8 +109,24 @@ export function isTourSource(value: unknown): value is TourSource {
   return value === "preview" || value === "link" || value === "replay";
 }
 
-/** The tour is opt-in. Seen or not, nothing opens it on its own. */
-export function shouldAutoStartTour(): boolean {
+export interface TourAutoStartInput {
+  /** `voxdex_welcome_tour_seen`. Skip and completion set it. Replay does not read it. */
+  seen?: boolean;
+  /**
+   * Checklist "Vote on a card" tick. True after an anonymous budget spend
+   * or a signed-in ballot. Null while that answer is still loading.
+   */
+  hasPriorVote?: boolean | null;
+}
+
+/**
+ * The tour is opt-in. Seen or not, and with or without a prior vote,
+ * nothing opens it on its own. Callers start it through `requestWelcomeTour`.
+ */
+export function shouldAutoStartTour(input?: TourAutoStartInput): boolean {
+  // The seen flag and a prior vote are not start conditions.
+  void input?.seen;
+  void input?.hasPriorVote;
   return false;
 }
 
@@ -401,6 +421,46 @@ export function pickVisibleId(ids: readonly string[], isVisible: (id: string) =>
   return null;
 }
 
+/** Voted, not voted, or the ballot query has not answered yet. */
+export type PracticeVoteState = "unvoted" | "voted" | "unknown";
+
+/** `unvoted` uses a card with no ballot. `overlay` practices on a card without saving. */
+export type PracticeTargetPath = "unvoted" | "overlay";
+
+export interface PracticeCandidate {
+  id: string;
+  vote: PracticeVoteState;
+}
+
+export function readCardVote(value: string | null | undefined): PracticeVoteState {
+  if (value === "voted" || value === "unvoted" || value === "unknown") return value;
+  return "unknown";
+}
+
+/** Map a matchup ballot to the practice selector. Unknown until the query succeeds. */
+export function practiceVoteState(
+  userVote: string | null | undefined,
+  known: boolean,
+): PracticeVoteState {
+  if (!known) return "unknown";
+  return typeof userVote === "string" && userVote !== "" ? "voted" : "unvoted";
+}
+
+/**
+ * First head-to-head in list order that has no vote.
+ * When every card is voted, or none is confirmed unvoted, practice on the
+ * first card without saving (`overlay`).
+ */
+export function pickPracticeTarget(
+  cards: readonly PracticeCandidate[],
+): { id: string; path: PracticeTargetPath } | null {
+  if (cards.length === 0) return null;
+  for (const card of cards) {
+    if (card.vote === "unvoted") return { id: card.id, path: "unvoted" };
+  }
+  return { id: cards[0].id, path: "overlay" };
+}
+
 /** Replay from another page opens the vote hub. `/` and `/vote` are already there. */
 export function tourReplayDestination(pathname: string): "/vote" | null {
   if (pathname === "/" || pathname === "/vote") return null;
@@ -560,11 +620,95 @@ export function isWelcomeTourActive(): boolean {
  */
 let votesBlocked = false;
 let practiceHandler: ((side: "a" | "b") => void) | null = null;
+let practiceTargetId: string | null = null;
+let practiceOverlayId: string | null = null;
+let practiceCandidates: readonly PracticeCandidate[] | null = null;
+const practiceListeners = new Set<() => void>();
 let guardNode: HTMLElement | null = null;
 let removePointerBlock: (() => void) | null = null;
 
 export function isTourVoteBlocked(): boolean {
   return votesBlocked;
+}
+
+function emitPractice(): void {
+  for (const listener of practiceListeners) listener();
+}
+
+function sameCandidates(
+  left: readonly PracticeCandidate[] | null,
+  right: readonly PracticeCandidate[] | null,
+): boolean {
+  if (left === right) return true;
+  if (!left || !right || left.length !== right.length) return false;
+  for (let index = 0; index < left.length; index += 1) {
+    if (left[index].id !== right[index].id || left[index].vote !== right[index].vote) return false;
+  }
+  return true;
+}
+
+/**
+ * Ordered head-to-head cards for the surface that is on screen.
+ * Null until the vote page knows whether the list is still loading.
+ */
+export function publishPracticeCandidates(cards: readonly PracticeCandidate[] | null): void {
+  if (sameCandidates(practiceCandidates, cards)) return;
+  practiceCandidates = cards ? cards.map((card) => ({ ...card })) : null;
+}
+
+export function readPracticeCandidates(): readonly PracticeCandidate[] | null {
+  return practiceCandidates;
+}
+
+export function subscribeTourPractice(listener: () => void): () => void {
+  practiceListeners.add(listener);
+  return () => {
+    practiceListeners.delete(listener);
+  };
+}
+
+export function readTourPracticeTargetId(): string | null {
+  return practiceTargetId;
+}
+
+/** The mounted card the scroll, settle, and live hole should follow. */
+export function setTourPracticeTarget(id: string | null): void {
+  if (practiceTargetId === id) return;
+  practiceTargetId = id;
+  emitPractice();
+}
+
+export function tourPracticeIgnoresVote(matchupId: string): boolean {
+  return practiceOverlayId != null && practiceOverlayId === matchupId;
+}
+
+/**
+ * Paint this card as if it had no ballot. Practice taps stay local.
+ * The real vote hooks stay blocked for the whole tour.
+ */
+export function setTourPracticeOverlay(id: string | null): void {
+  if (practiceOverlayId === id) return;
+  practiceOverlayId = id;
+  emitPractice();
+}
+
+export function clearTourPracticeSelection(): void {
+  const changed = practiceTargetId !== null || practiceOverlayId !== null;
+  practiceTargetId = null;
+  practiceOverlayId = null;
+  if (changed) emitPractice();
+}
+
+export function useTourPracticeTargetId(): string | null {
+  return useSyncExternalStore(subscribeTourPractice, readTourPracticeTargetId, () => null);
+}
+
+export function useTourPracticeOverlay(matchupId: string): boolean {
+  return useSyncExternalStore(
+    subscribeTourPractice,
+    () => tourPracticeIgnoresVote(matchupId),
+    () => false,
+  );
 }
 
 function onGuardedPointerUp(event: Event): void {
@@ -653,7 +797,10 @@ export function resetTourCardState(): void {
 
 export function setWelcomeTourActive(next: boolean): void {
   if (next) armVoteBlock();
-  else clearVoteBlock();
+  else {
+    clearVoteBlock();
+    clearTourPracticeSelection();
+  }
   if (tourActive === next) return;
   tourActive = next;
   if (typeof document !== "undefined") {
@@ -712,6 +859,8 @@ export function resetWelcomeTourBus(): void {
   queuedSource = null;
   tourActive = false;
   clearVoteBlock();
+  clearTourPracticeSelection();
+  practiceCandidates = null;
   activeListeners.clear();
   requestListeners.clear();
 }

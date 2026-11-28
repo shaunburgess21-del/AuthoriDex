@@ -286,8 +286,13 @@ export function VoteMixedFeed<T extends VoteMixedFeedItem>({
   }, [columns, items, spans]);
 
   useEffect(() => {
-    const revealFirst = () => {
-      const index = items.findIndex((item) => item.kind === "matchup");
+    const revealFirst = (event: Event) => {
+      const detail = event instanceof CustomEvent ? (event.detail as { matchupId?: unknown } | null) : null;
+      const requested = detail && typeof detail.matchupId === "string" ? detail.matchupId : null;
+      let index = requested
+        ? items.findIndex((item) => item.kind === "matchup" && item.id === requested)
+        : -1;
+      if (index < 0) index = items.findIndex((item) => item.kind === "matchup");
       if (index < 0) return;
       scrollLock.current = true;
       applyWindow(index);

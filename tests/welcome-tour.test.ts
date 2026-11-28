@@ -17,18 +17,24 @@ import {
   formatLivePercent,
   roundSplitTo100,
   lockDocumentScroll,
+  pickPracticeTarget,
   pickVisibleId,
   placeBubble,
   practicePercentDataset,
   practiceRevealCopy,
+  practiceVoteState,
   readPracticeSplit,
   readTourPending,
+  readTourPracticeTargetId,
   readTourSeen,
   rectNeedsScroll,
   isTourVoteBlocked,
   requestWelcomeTour,
   resetWelcomeTourBus,
+  setTourPracticeOverlay,
+  setTourPracticeTarget,
   setWelcomeTourActive,
+  tourPracticeIgnoresVote,
   shouldAutoStartTour,
   shouldSkipPractice,
   startRunning,
@@ -87,6 +93,8 @@ const help = readFileSync(new URL("../client/src/components/help-chat/HelpChat.t
 const nudge = readFileSync(new URL("../client/src/components/AnonFirstVoteNudge.tsx", import.meta.url), "utf8");
 const swipe = readFileSync(new URL("../client/src/components/vote/MatchupCategorySwipe.tsx", import.meta.url), "utf8");
 const menu = readFileSync(new URL("../client/src/components/UserMenu.tsx", import.meta.url), "utf8");
+const tourLib = readFileSync(new URL("../client/src/lib/welcomeTour.ts", import.meta.url), "utf8");
+const votePage = readFileSync(new URL("../client/src/pages/VotePage.tsx", import.meta.url), "utf8");
 
 describe("welcome tour seen state", () => {
   it("stays unseen until skip or completion writes the device flag", () => {
@@ -97,6 +105,29 @@ describe("welcome tour seen state", () => {
     assert.equal(readTourSeen(store), true);
     assert.equal(store.getItem(WELCOME_TOUR_SEEN_KEY), "1");
     assert.equal(shouldAutoStartTour(), false);
+  });
+
+  it("does not auto-start from the seen flag or a prior vote", () => {
+    for (const seen of [false, true]) {
+      for (const hasPriorVote of [null, false, true] as const) {
+        assert.equal(shouldAutoStartTour({ seen, hasPriorVote }), false);
+      }
+    }
+    const autoStart = tourLib.slice(
+      tourLib.indexOf("export function shouldAutoStartTour"),
+      tourLib.indexOf("function readFlag"),
+    );
+    assert.match(autoStart, /return false/);
+    assert.equal(autoStart.includes("anonBudget"), false);
+    assert.equal(autoStart.includes("requestWelcomeTour"), false);
+    assert.equal(checklist.includes("shouldAutoStartTour"), false);
+    const model = checklist.slice(
+      checklist.indexOf("function useWelcomeModel"),
+      checklist.indexOf("function StepMark"),
+    );
+    assert.match(model, /anonBudgetProvesVote/);
+    assert.equal(model.includes("requestWelcomeTour"), false);
+    assert.match(checklist, /requestWelcomeTour\("link"\)/);
   });
 
   it("ignores storage that throws", () => {
@@ -162,6 +193,94 @@ describe("welcome tour steps", () => {
     assert.deepEqual(reveal.split, { a: 41, b: 59 });
     assert.equal(tourStepCopy("your_turn", null).title, "Now it's your turn");
     assert.equal(tourStepCopy("ready", null).title, "You're set");
+  });
+});
+
+describe("practice target", () => {
+  it("picks the first unvoted head-to-head in order", () => {
+    assert.equal(practiceVoteState(undefined, false), "unknown");
+    assert.equal(practiceVoteState(null, false), "unknown");
+    assert.equal(practiceVoteState("option_b", false), "unknown");
+    assert.equal(practiceVoteState(null, true), "unvoted");
+    assert.equal(practiceVoteState("", true), "unvoted");
+    assert.equal(practiceVoteState("option_b", true), "voted");
+
+    assert.deepEqual(
+      pickPracticeTarget([
+        { id: "umbrella", vote: "voted" },
+        { id: "sunny", vote: "unvoted" },
+        { id: "later", vote: "unvoted" },
+      ]),
+      { id: "sunny", path: "unvoted" },
+    );
+    assert.deepEqual(
+      pickPracticeTarget([
+        { id: "umbrella", vote: "unknown" },
+        { id: "sunny", vote: "unvoted" },
+      ]),
+      { id: "sunny", path: "unvoted" },
+    );
+    assert.equal(pickPracticeTarget([]), null);
+  });
+
+  it("uses a no-save overlay when every card is voted or the ballot is unknown", () => {
+    assert.deepEqual(
+      pickPracticeTarget([
+        { id: "umbrella", vote: "voted" },
+        { id: "sunny", vote: "voted" },
+      ]),
+      { id: "umbrella", path: "overlay" },
+    );
+    assert.deepEqual(
+      pickPracticeTarget([
+        { id: "umbrella", vote: "unknown" },
+        { id: "sunny", vote: "voted" },
+      ]),
+      { id: "umbrella", path: "overlay" },
+    );
+    assert.deepEqual(
+      pickPracticeTarget([{ id: "umbrella", vote: "unknown" }]),
+      { id: "umbrella", path: "overlay" },
+    );
+
+    assert.match(tourUi, /logFunnelEvent\("tour_practice_target", "vote", \{ path: picked\.path \}\)/);
+    assert.match(tourUi, /resolvePracticePick/);
+    assert.match(tourUi, /setTourPracticeOverlay\(picked\.path === "overlay" \? picked\.id : null\)/);
+    assert.match(tourUi, /waitForFirstPracticeCard/);
+    assert.equal(tourUi.includes("fetch("), false);
+    assert.equal(tourUi.includes("/api/"), false);
+    assert.equal(tourUi.includes("apiRequest"), false);
+    assert.equal(tourUi.includes("trackVoteCast"), false);
+
+    assert.match(versus, /data-matchup-id=\{matchup\.id\}/);
+    assert.match(versus, /data-tour-vote=\{tourVoteAttr\}/);
+    assert.match(versus, /data-tour-practice-overlay=\{practiceOverlay \? "true" : undefined\}/);
+    assert.match(versus, /const shownVote = practiceOverlay \? null : userVote/);
+    assert.equal(versus.includes("md:min-h-[390px]"), false);
+
+    assert.match(votePage, /publishPracticeCandidates/);
+    assert.match(votePage, /tourVote=\{tourVoteFor\(/);
+    assert.match(votePage, /votesKnown: matchupVotesKnown/);
+    const feed = readFileSync(new URL("../client/src/components/vote/VoteMixedFeed.tsx", import.meta.url), "utf8");
+    assert.match(feed, /detail\.matchupId/);
+    const hook = readFileSync(new URL("../client/src/hooks/useMatchupVotes.tsx", import.meta.url), "utf8");
+    const cast = hook.slice(
+      hook.indexOf("mutationFn: async ({ matchupId, option })"),
+      hook.indexOf("onMutate: ({ matchupId, option, previousVote })"),
+    );
+    assert.match(cast, /rejectTourVote\(matchupId\)/);
+    assert.ok(cast.indexOf("rejectTourVote") < cast.indexOf("apiRequest"));
+
+    resetWelcomeTourBus();
+    setTourPracticeTarget("umbrella");
+    setTourPracticeOverlay("umbrella");
+    assert.equal(readTourPracticeTargetId(), "umbrella");
+    assert.equal(tourPracticeIgnoresVote("umbrella"), true);
+    assert.equal(tourPracticeIgnoresVote("sunny"), false);
+    setWelcomeTourActive(false);
+    assert.equal(tourPracticeIgnoresVote("umbrella"), false);
+    assert.equal(readTourPracticeTargetId(), null);
+    resetWelcomeTourBus();
   });
 });
 

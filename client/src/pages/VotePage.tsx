@@ -1,4 +1,4 @@
-import { useState, useEffect, useRef, useMemo, useCallback, Children } from "react";
+import { useState, useEffect, useLayoutEffect, useRef, useMemo, useCallback, Children } from "react";
 import { hapticSuccess, hapticError } from "@/lib/haptic";
 import { getDisplayImageUrl } from "@/lib/imageTransform";
 import {
@@ -131,7 +131,13 @@ import { OverlayFilterBar } from "@/components/OverlayFilterBar";
 import { ViewAllOverlayHeader } from "@/components/ViewAllOverlayHeader";
 import { StepModal } from "@/components/StepModal";
 import { WelcomeTourHost } from "@/components/vote/WelcomeTour";
-import { requestWelcomeTour } from "@/lib/welcomeTour";
+import {
+  practiceVoteState,
+  publishPracticeCandidates,
+  requestWelcomeTour,
+  useTourPracticeTargetId,
+  type PracticeVoteState,
+} from "@/lib/welcomeTour";
 import { VOTE_RULES_STEPS } from "@/components/rulesStepData";
 import { useIsMobile } from "@/hooks/use-mobile";
 import { useScrollHideTransform } from "@/hooks/useScrollHideOffset";
@@ -1795,6 +1801,7 @@ export default function VotePage() {
   // keeps its click-time toast/XP, Hidden-mode hide-exit, and carousel advance.
   const {
     userVotes: matchupUserVotes,
+    votesKnown: matchupVotesKnown,
     voteMatchup,
     removeMatchupVote,
   } = useMatchupVotes({
@@ -1814,6 +1821,11 @@ export default function VotePage() {
       }
     },
   });
+  const tourPracticeId = useTourPracticeTargetId();
+  const tourVoteFor = useCallback(
+    (id: string): PracticeVoteState => practiceVoteState(matchupUserVotes[id], matchupVotesKnown),
+    [matchupUserVotes, matchupVotesKnown],
+  );
 
   const handleMatchupVote = (matchupId: string, option: 'option_a' | 'option_b' | 'neutral') => {
     voteMatchup(matchupId, option, {
@@ -2127,6 +2139,39 @@ export default function VotePage() {
     (pollsLoading && dbPolls.length === 0) ||
     (opinionPollsLoading && opinionPolls.length === 0) ||
     (ratingLoading && ratingCelebrities.length === 0);
+
+  useLayoutEffect(() => {
+    const mixed = activeSection === "All" && !desktopSectionLayout;
+    const listReady = mixed
+      ? !mixedFeedLoading || mixedFeedEntries.some((entry) => entry.kind === "matchup")
+      : !matchupsLoading || matchups.length > 0;
+    if (!listReady) {
+      publishPracticeCandidates(null);
+      return;
+    }
+    const ids = mixed
+      ? mixedFeedEntries.filter((entry) => entry.kind === "matchup").map((entry) => entry.id)
+      : displayMatchups.map((matchup) => matchup.id);
+    publishPracticeCandidates(
+      ids.map((id) => ({ id, vote: practiceVoteState(matchupUserVotes[id], matchupVotesKnown) })),
+    );
+    return () => publishPracticeCandidates(null);
+  }, [
+    activeSection,
+    desktopSectionLayout,
+    displayMatchups,
+    matchupUserVotes,
+    matchupVotesKnown,
+    matchups.length,
+    matchupsLoading,
+    mixedFeedEntries,
+    mixedFeedLoading,
+  ]);
+
+  useEffect(() => {
+    if (!tourPracticeId) return;
+    matchupsSectionRef.current?.slideToKey(tourPracticeId);
+  }, [tourPracticeId]);
 
   const scrollToFirstUnvoted = useCallback(() => {
     const reduce =
@@ -3820,7 +3865,7 @@ export default function VotePage() {
               ))}
             </div>
           ) : (
-            <CardSection ref={matchupsSectionRef} desktopLimit={9} gap="gap-5" testIdPrefix="section-matchups" revealKey={votedSession.revealId}>
+            <CardSection ref={matchupsSectionRef} desktopLimit={9} gap="gap-5" testIdPrefix="section-matchups" revealKey={tourPracticeId ?? votedSession.revealId}>
               {displayMatchups.map((matchup, index) => (
                 <HideExitCard
                   key={matchup.id}
@@ -3831,6 +3876,7 @@ export default function VotePage() {
                   <VersusCard
                     matchup={matchup}
                     userVote={matchupUserVotes[matchup.id] || null}
+                    tourVote={tourVoteFor(matchup.id)}
                     onVote={handleMatchupVote}
                     onRemoveVote={handleMatchupRemoveVote}
                     onFilterCategory={handleCategoryPillFilter}
@@ -3979,7 +4025,7 @@ export default function VotePage() {
             loading={mixedFeedLoading}
             filterKey={`${globalCategoryFilter}|${mixedFeedSearch}|${myVotesFilter}`}
             restoreCardKey={mixedFeedRestoreKey}
-            focusCardKey={welcomeFeedKey ?? votedSession.feedFocusKey}
+            focusCardKey={tourPracticeId ? `matchup:${tourPracticeId}` : (welcomeFeedKey ?? votedSession.feedFocusKey)}
             onAnchorChange={pinMixedFeedCard}
             toolbar={
               <div className="mb-4">
@@ -4022,6 +4068,7 @@ export default function VotePage() {
                   <VersusCard
                     matchup={shown}
                     userVote={matchupUserVotes[shown.id] || null}
+                    tourVote={tourVoteFor(shown.id)}
                     onVote={(id, option) => {
                       pinMixedFeedCard(entry.key);
                       handleMatchupVote(id, option);
@@ -5008,6 +5055,7 @@ export default function VotePage() {
                     <VersusCard
                       matchup={matchup}
                       userVote={matchupUserVotes[matchup.id] || null}
+                      tourVote={tourVoteFor(matchup.id)}
                       onVote={handleMatchupVote}
                       onRemoveVote={handleMatchupRemoveVote}
                       onFilterCategory={handleCategoryPillFilter}
@@ -5181,6 +5229,7 @@ export default function VotePage() {
                   matchup={m}
                   priority={ctx.priority}
                   userVote={matchupUserVotes[m.id] || null}
+                  tourVote={tourVoteFor(m.id)}
                   onVote={handleMatchupVote}
                   onRemoveVote={handleMatchupRemoveVote}
                   onFilterCategory={handleCategoryPillFilter}
