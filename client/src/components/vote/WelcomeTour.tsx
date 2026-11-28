@@ -15,14 +15,22 @@ import {
   advanceTour,
   armTourRealVote,
   currentTourStep,
+  PRACTICE_CARD_WAIT_MS,
   lockDocumentScroll,
+  pickPracticeTarget,
   pickVisibleId,
   placeBubble,
+  readCardVote,
+  readPracticeCandidates,
   readPracticeSplit,
   readSafeAreaInsets,
+  readTourPracticeTargetId,
   roundSplitTo100,
   bindTourPracticeGuard,
+  clearTourPracticeSelection,
   setTourPracticeHandler,
+  setTourPracticeOverlay,
+  setTourPracticeTarget,
   setWelcomeTourActive,
   startRunning,
   stepSpotlights,
@@ -35,6 +43,8 @@ import {
   tourTargetScrolls,
   withoutPractice,
   writeTourSeen,
+  type PracticeCandidate,
+  type PracticeTargetPath,
   type RectBox,
   type RunningTour,
   type TourPhase,
@@ -64,32 +74,94 @@ function usePrefersReducedMotion(): boolean {
   return reduce;
 }
 
-/**
- * The first head-to-head in document order. Off-screen cards still count.
- * Swipe clones live in an aria-hidden slide, so they are not the feed card.
- */
-function findPracticeCard(root: ParentNode): HTMLElement | null {
+function tourCards(root: ParentNode): HTMLElement[] {
   const nodes = root.querySelectorAll<HTMLElement>(`[${WELCOME_TOUR_CARD_ATTR}]`);
+  const visible: HTMLElement[] = [];
+  const hidden: HTMLElement[] = [];
   for (const node of nodes) {
     if (node.closest('[aria-hidden="true"]')) continue;
-    return node;
+    if (node.getClientRects().length > 0) visible.push(node);
+    else hidden.push(node);
   }
+  return visible.length > 0 ? visible : hidden;
+}
+
+function domPracticeCandidates(root: ParentNode): PracticeCandidate[] {
+  const cards: PracticeCandidate[] = [];
+  const seen = new Set<string>();
+  for (const node of tourCards(root)) {
+    const id = node.getAttribute("data-matchup-id")?.trim() ?? "";
+    if (!id || seen.has(id)) continue;
+    seen.add(id);
+    cards.push({ id, vote: readCardVote(node.getAttribute("data-tour-vote")) });
+  }
+  return cards;
+}
+
+/**
+ * The chosen head-to-head, or the first visible one before a choice exists.
+ * Swipe clones live in an aria-hidden slide, so they are not the feed card.
+ * A display:none responsive copy loses to the copy that is on screen.
+ */
+function findPracticeCard(root: ParentNode): HTMLElement | null {
+  const nodes = tourCards(root);
+  const target = readTourPracticeTargetId();
+  if (target) return nodes.find((node) => node.getAttribute("data-matchup-id") === target) ?? null;
   return nodes[0] ?? null;
 }
 
-async function waitForFirstPracticeCard(): Promise<HTMLElement | null> {
-  window.dispatchEvent(new Event(VOTE_FEED_REVEAL_FIRST_MATCHUP));
-  for (let frame = 0; frame < 48; frame += 1) {
-    if (!document.querySelector("[data-testid='matchup-category-swipe']")) {
-      const node = findPracticeCard(document);
-      if (node) return node;
-    }
-    if (frame === 8 || frame === 24) {
-      window.dispatchEvent(new Event(VOTE_FEED_REVEAL_FIRST_MATCHUP));
-    }
+function revealPracticeCard(matchupId?: string): void {
+  window.dispatchEvent(
+    new CustomEvent(VOTE_FEED_REVEAL_FIRST_MATCHUP, {
+      detail: matchupId ? { matchupId } : null,
+    }),
+  );
+}
+
+/**
+ * First unvoted card in feed order. Voted-only and still-unknown lists use
+ * the overlay path. An empty published list means the feed has no matchup.
+ */
+async function resolvePracticePick(): Promise<{ id: string; path: PracticeTargetPath } | null> {
+  const started = performance.now();
+  let fallback: { id: string; path: PracticeTargetPath } | null = null;
+  let frames = 0;
+  while (performance.now() - started < PRACTICE_CARD_WAIT_MS) {
+    if (frames === 0 || frames === 8 || frames === 24) revealPracticeCard();
+    frames += 1;
+    const published = readPracticeCandidates();
+    if (published && published.length === 0) return null;
+    const cards = published ?? domPracticeCandidates(document);
+    const picked = pickPracticeTarget(cards);
+    if (picked) fallback = picked;
+    const unknown = cards.some((card) => card.vote === "unknown");
+    if (picked && (picked.path === "unvoted" || (published != null && !unknown))) return picked;
     await nextFrames(1);
   }
-  return findPracticeCard(document);
+  return fallback;
+}
+
+/** Mount the chosen card the same way the first head-to-head is mounted today. */
+async function waitForFirstPracticeCard(path: PracticeTargetPath): Promise<HTMLElement | null> {
+  const started = performance.now();
+  for (let frame = 0; frame < 48; frame += 1) {
+    revealPracticeCard(readTourPracticeTargetId() ?? undefined);
+    const swipe = document.querySelector("[data-testid='matchup-category-swipe']");
+    const node = findPracticeCard(document);
+    const overlayReady = path !== "overlay" || node?.getAttribute("data-tour-practice-overlay") === "true";
+    if (!swipe && node && overlayReady) return node;
+    if (frame === 8 || frame === 24) revealPracticeCard(readTourPracticeTargetId() ?? undefined);
+    await nextFrames(1);
+  }
+  let node = findPracticeCard(document);
+  while (performance.now() - started < PRACTICE_CARD_WAIT_MS) {
+    const overlayReady = path !== "overlay" || node?.getAttribute("data-tour-practice-overlay") === "true";
+    if (node && overlayReady) return node;
+    await nextFrames(1);
+    revealPracticeCard(readTourPracticeTargetId() ?? undefined);
+    node = findPracticeCard(document);
+  }
+  return node;
 }
 
 function findVisibleByTestId(root: ParentNode, testId: string): HTMLElement | null {
@@ -399,6 +471,7 @@ export function WelcomeTourHost() {
   const bubbleHeightRef = useRef(bubbleHeight);
   bubbleHeightRef.current = bubbleHeight;
   const endedRef = useRef(false);
+  const practicePickRef = useRef<{ id: string; path: PracticeTargetPath } | null>(null);
 
   const finish = useCallback((kind: "skip" | "complete") => {
     if (endedRef.current) return;
@@ -419,6 +492,8 @@ export function WelcomeTourHost() {
 
   const begin = useCallback((source: TourSource) => {
     endedRef.current = false;
+    practicePickRef.current = null;
+    clearTourPracticeSelection();
     const store = browserLocalStorage();
     if (store) armTourRealVote(store);
     logFunnelEvent("tour_started", "vote", { source });
@@ -484,9 +559,26 @@ export function WelcomeTourHost() {
         if (cancel) return;
       }
       if (practiceStep) {
-        const card = await waitForFirstPracticeCard();
+        if (!practicePickRef.current) {
+          const picked = await resolvePracticePick();
+          if (cancel) return;
+          if (!picked) {
+            clearTourPracticeSelection();
+            setPhase((current) => (current.status === "running" ? withoutPractice(current) : current));
+            return;
+          }
+          practicePickRef.current = picked;
+          setTourPracticeTarget(picked.id);
+          setTourPracticeOverlay(picked.path === "overlay" ? picked.id : null);
+          logFunnelEvent("tour_practice_target", "vote", { path: picked.path });
+        } else if (practicePickRef.current.path === "overlay") {
+          setTourPracticeOverlay(practicePickRef.current.id);
+        }
+        const card = await waitForFirstPracticeCard(practicePickRef.current.path);
         if (cancel) return;
         if (!card) {
+          practicePickRef.current = null;
+          clearTourPracticeSelection();
           setPhase((current) => (current.status === "running" ? withoutPractice(current) : current));
           return;
         }
@@ -537,6 +629,8 @@ export function WelcomeTourHost() {
       const settled = await waitForSettledRect(measuredStep);
       if (cancel) return;
       if (practiceStep && !settled) {
+        practicePickRef.current = null;
+        clearTourPracticeSelection();
         setPhase((current) => (current.status === "running" ? withoutPractice(current) : current));
         return;
       }

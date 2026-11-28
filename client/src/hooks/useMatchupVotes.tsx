@@ -104,10 +104,13 @@ export function useMatchupVotes(options?: UseMatchupVotesOptions) {
     return () => clearTimeout(id);
   }, [rateLimitedUntil]);
 
-  const { data: userVotes = {} } = useQuery<Record<string, string>>({
+  const votesQuery = useQuery<Record<string, string>>({
     queryKey: MATCHUP_USER_VOTES_KEY,
     staleTime: 60 * 1000,
   });
+  const userVotes = votesQuery.data ?? {};
+  /** False until GET /api/matchups/user-votes answers. An empty map is then "no votes". */
+  const votesKnown = votesQuery.isSuccess;
 
   const voteUiSnapshot = useCallback(
     () => options?.getVoteUiSnapshot?.() ?? null,
@@ -336,6 +339,8 @@ export function useMatchupVotes(options?: UseMatchupVotesOptions) {
   return {
     /** Server + optimistic voted-state map (matchupId → option). */
     userVotes,
+    /** True once the ballot map has loaded. Missing keys are unvoted only after that. */
+    votesKnown,
     voteMatchup,
     removeMatchupVote,
     isRateLimited,
