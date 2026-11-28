@@ -36,10 +36,22 @@ export function elementCanScrollHorizontally(el: Element): boolean {
   return hasHorizontalOverflow(el.scrollWidth, el.clientWidth);
 }
 
+/** True when the element can actually scroll vertically, not just declare overflow. */
+export function elementCanScrollVertically(el: Element): boolean {
+  if (typeof window === "undefined" || typeof HTMLElement === "undefined") return false;
+  if (!(el instanceof HTMLElement)) return false;
+  if (el.clientHeight <= 0) return false;
+  const overflowY = window.getComputedStyle(el).overflowY;
+  if (!overflowXAllowsPan(overflowY)) return false;
+  return el.scrollHeight - el.clientHeight > HORIZONTAL_OVERFLOW_SLOP_PX;
+}
+
 export interface SwipeGestureNode {
   matches(selector: string): boolean;
   parentElement: SwipeGestureNode | null;
   canScrollHorizontally(): boolean;
+  /** Set by the DOM adapter. Fake nodes can omit it. */
+  canScrollVertically?(): boolean;
 }
 
 /**
@@ -80,6 +92,9 @@ function adaptElement(el: Element, cache: Map<Element, SwipeGestureNode>): Swipe
     canScrollHorizontally() {
       return elementCanScrollHorizontally(el);
     },
+    canScrollVertically() {
+      return elementCanScrollVertically(el);
+    },
   };
   cache.set(el, node);
   return node;
@@ -103,8 +118,98 @@ export const SWIPE_EDGE_INSET_PX = 24;
 /** Finger travel before a touch stops being a tap. Matches Quick Vote. */
 export const SWIPE_TAP_SLOP_PX = 8;
 
-/** How long a drag keeps swallowing the synthetic click that follows pointerup. */
+/** How long after a swipe a vote control ignores the synthetic click. */
 export const SWIPE_CLICK_SUPPRESS_MS = 350;
+
+/** Marks a control that casts or selects a vote. A post-swipe click on it is dropped. */
+export const SWIPE_VOTE_ATTR = "data-swipe-vote";
+
+/**
+ * Marks change, remove, and confirm. Those taps always go through, including
+ * during the post-swipe window.
+ */
+export const SWIPE_CLICK_EXEMPT_ATTR = "data-swipe-click-exempt";
+
+/** Expanded in-card lists. The pager must not claim a drag that starts here. */
+export const SWIPE_VERTICAL_SCROLL_SELECTOR = "[data-swipe-scroll]";
+
+export type SwipeClickRole = "vote" | "change" | "remove" | "confirm" | "other";
+
+export interface SwipeClickNode {
+  getAttribute(name: string): string | null;
+  parentElement: SwipeClickNode | null;
+}
+
+let swipeClickSuppressUntil = 0;
+
+/** Start (or extend) the post-swipe window. Returns the absolute deadline. */
+export function armSwipeClickSuppress(now: number, ms = SWIPE_CLICK_SUPPRESS_MS): number {
+  const until = now + ms;
+  if (until > swipeClickSuppressUntil) swipeClickSuppressUntil = until;
+  return swipeClickSuppressUntil;
+}
+
+export function swipeClickSuppressedUntil(): number {
+  return swipeClickSuppressUntil;
+}
+
+/**
+ * True when this click should be dropped. Change, remove, and confirm are
+ * never dropped. Vote controls and every other tap inside the pager are
+ * dropped until the window ends, so a swipe release cannot cast a vote.
+ */
+export function shouldSuppressPostSwipeClick(
+  role: SwipeClickRole,
+  now: number,
+  suppressUntil: number,
+): boolean {
+  if (!Number.isFinite(now) || !Number.isFinite(suppressUntil) || now >= suppressUntil) return false;
+  if (role === "change" || role === "remove" || role === "confirm") return false;
+  return true;
+}
+
+/** Walk to the nearest vote or exempt marker. Exempt wins when it is nested inside a vote control. */
+export function swipeClickRole(target: SwipeClickNode | null): SwipeClickRole {
+  let node = target;
+  while (node) {
+    const exempt = node.getAttribute(SWIPE_CLICK_EXEMPT_ATTR);
+    if (exempt === "change" || exempt === "remove" || exempt === "confirm") return exempt;
+    if (node.getAttribute(SWIPE_VOTE_ATTR) != null) return "vote";
+    node = node.parentElement;
+  }
+  return "other";
+}
+
+function adaptClickNode(el: Element): SwipeClickNode {
+  return {
+    getAttribute(name: string) {
+      return el.getAttribute(name);
+    },
+    get parentElement() {
+      const parent = el.parentElement;
+      return parent ? adaptClickNode(parent) : null;
+    },
+  };
+}
+
+export function elementSwipeClickRole(target: EventTarget | null): SwipeClickRole {
+  if (typeof Element === "undefined" || !(target instanceof Element)) return "other";
+  return swipeClickRole(adaptClickNode(target));
+}
+
+/**
+ * Vote-handler guard. Returns true when the caller should ignore the click.
+ * Change, remove, and confirm handlers must not call this.
+ */
+export function blockSwipeVoteClick(
+  event: { preventDefault(): void; stopPropagation(): void },
+  now: number = typeof performance !== "undefined" ? performance.now() : Date.now(),
+): boolean {
+  if (!shouldSuppressPostSwipeClick("vote", now, swipeClickSuppressedUntil())) return false;
+  event.preventDefault();
+  event.stopPropagation();
+  return true;
+}
 
 export type SwipeDirection = "left" | "right";
 
@@ -180,6 +285,42 @@ export function pointerTargetYieldsSwipeNav(
   if (!(target instanceof Element)) return false;
   const cache = new Map<Element, SwipeGestureNode>();
   return swipeNavShouldIgnoreGesture(
+    adaptElement(target, cache),
+    adaptElement(boundary, cache),
+    ignoreSelector,
+  );
+}
+
+/**
+ * Paging yield. Detail-page navigation keeps `swipeNavShouldIgnoreGesture`
+ * (horizontal rows only). An expanded opinion list scrolls vertically, and
+ * the 12px axis lock must not take that gesture.
+ */
+export function pagingSwipeShouldYield(
+  target: SwipeGestureNode | null,
+  boundary: SwipeGestureNode | null,
+  ignoreSelector?: string,
+): boolean {
+  if (swipeNavShouldIgnoreGesture(target, boundary, ignoreSelector)) return true;
+  let node = target;
+  while (node) {
+    if (node.matches(SWIPE_VERTICAL_SCROLL_SELECTOR)) return true;
+    if (node.canScrollVertically?.()) return true;
+    if (node === boundary) break;
+    node = node.parentElement;
+  }
+  return false;
+}
+
+export function pointerTargetYieldsPagingSwipe(
+  target: EventTarget | null,
+  boundary: Element,
+  ignoreSelector?: string,
+): boolean {
+  if (typeof Element === "undefined") return false;
+  if (!(target instanceof Element)) return false;
+  const cache = new Map<Element, SwipeGestureNode>();
+  return pagingSwipeShouldYield(
     adaptElement(target, cache),
     adaptElement(boundary, cache),
     ignoreSelector,

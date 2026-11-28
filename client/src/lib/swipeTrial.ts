@@ -1,10 +1,12 @@
 /**
- * Same-category head-to-head paging on the phone All feed.
+ * Same-kind, same-category paging on the phone All feed.
  *
- * The queue is built from matchups the caller has already filtered
- * (hidden cards and country visibility come from `/api/matchups`; the
- * Not voted / eye filter, search, and category chips are applied by the
- * vote hub before this runs). This module does not fetch or vote.
+ * The queue is built from cards the caller has already filtered (hidden
+ * cards and country visibility come from the list endpoints; the Not voted
+ * / eye filter, search, and category chips are applied by the vote hub
+ * before this runs). A swipe stays inside one card kind — head-to-head,
+ * sentiment, opinion, or rating — and that card's displayed primary
+ * category. This module does not fetch or vote.
  *
  * Web and the installed PWA stay on the normal feed. Native shells opt in
  * through the gate. A browser preview opts in only when
@@ -23,6 +25,8 @@ export interface SwipeTrialStorage {
 
 export interface SwipeTrialMatchup {
   id: string;
+  /** Feed kind. Absent cards are not filtered by kind (head-to-head callers). */
+  kind?: string | null;
   category?: string | null;
   secondaryCategories?: readonly (string | null | undefined)[] | null;
 }
@@ -140,7 +144,7 @@ export function categoryFilterPrimaryId(
   return primaryCanonicalId(filter, resolveCanonicalId);
 }
 
-/** Feed entries on either side of a slot whose matchups must not be paged in. */
+/** Feed entries on either side of a slot whose same-kind cards must not be paged in. */
 export const SWIPE_NEARBY_FEED_RADIUS = 8;
 
 export interface MatchupQueueOptions {
@@ -149,39 +153,57 @@ export interface MatchupQueueOptions {
    * stay a queue of one, even if a secondary put them in the filtered feed.
    */
   restrictToPrimaryId?: string | null;
-  /** Other matchups sitting within a few feed slots of this one. */
+  /** Other cards of this kind sitting within a few feed slots of this one. */
   excludeIds?: ReadonlySet<string> | null;
+  /**
+   * Keep the queue inside one card kind. A sentiment slot never pages into
+   * a head-to-head, even when they share a primary category.
+   */
+  kind?: string | null;
 }
 
 /**
- * Matchup ids in the feed within `radius` entries of the anchor, not
- * including the anchor. A paged-in card then cannot repeat the one
- * directly above or below.
+ * Ids of the same kind within `radius` feed entries of the anchor, not
+ * including the anchor. A sentiment slot and a matchup slot do not exclude
+ * each other. A paged-in card then cannot repeat the one directly above
+ * or below.
  */
-export function nearbyFeedMatchupIds(
+export function nearbyFeedCardIds(
   feed: readonly { kind: string; id: string }[],
+  anchorKind: string,
   anchorId: string,
   radius = SWIPE_NEARBY_FEED_RADIUS,
 ): ReadonlySet<string> {
-  const index = feed.findIndex((entry) => entry.kind === "matchup" && entry.id === anchorId);
-  if (index < 0) return new Set();
+  const index = feed.findIndex((entry) => entry.kind === anchorKind && entry.id === anchorId);
+  if (index < 0 || !anchorKind) return new Set();
   const ids = new Set<string>();
   const start = Math.max(0, index - radius);
   const end = Math.min(feed.length, index + radius + 1);
   for (let i = start; i < end; i += 1) {
     const entry = feed[i];
-    if (!entry || entry.kind !== "matchup" || entry.id === anchorId) continue;
+    if (!entry || entry.kind !== anchorKind || entry.id === anchorId) continue;
     ids.add(entry.id);
   }
   return ids;
 }
 
+/** Head-to-head ids near this slot. Same window as `nearbyFeedCardIds`. */
+export function nearbyFeedMatchupIds(
+  feed: readonly { kind: string; id: string }[],
+  anchorId: string,
+  radius = SWIPE_NEARBY_FEED_RADIUS,
+): ReadonlySet<string> {
+  return nearbyFeedCardIds(feed, "matchup", anchorId, radius);
+}
+
 /**
- * Head-to-head cards that share the anchor's displayed primary category,
- * in the caller's order. Secondaries are ignored. Nearby feed slots and a
- * mismatched category chip are left out. A card with no primary, or whose
- * primary is not the active filter, is a queue of one. A missing anchor is
- * an empty queue.
+ * Cards that share the anchor's kind and displayed primary category, in
+ * the caller's order. Secondaries are ignored. Nearby slots of the same
+ * kind, other kinds, and a mismatched category chip are left out. The
+ * anchor itself is kept once so the slot can show it — it is never a
+ * second entry, and it is never in the nearby-exclusion set. A card with
+ * no primary, or whose primary is not the active filter, is a queue of
+ * one. A missing anchor is an empty queue.
  */
 export function buildSameCategoryMatchupQueue<T extends SwipeTrialMatchup>(
   items: readonly T[],
@@ -197,18 +219,52 @@ export function buildSameCategoryMatchupQueue<T extends SwipeTrialMatchup>(
   const categoryId = restrict ?? ownPrimary;
   if (!categoryId) return [anchor];
 
+  const kind = options?.kind ?? anchor.kind ?? null;
   const exclude = options?.excludeIds;
   const queue: T[] = [];
   const seen = new Set<string>();
   for (const item of items) {
     if (seen.has(item.id)) continue;
     if (item.id !== anchor.id && exclude?.has(item.id)) continue;
+    if (kind && item.id !== anchor.id && item.kind !== kind) continue;
     if (!matchupMatchesCanonicalCategory(item, categoryId, resolveCanonicalId)) continue;
     seen.add(item.id);
     queue.push(item);
   }
   if (!seen.has(anchor.id)) queue.unshift(anchor);
   return queue;
+}
+
+/**
+ * First mixed-feed slot, in feed order, whose same-kind category queue can
+ * page. The one-time tip uses this so every card kind shares a single nudge.
+ * Returns `kind:id`, or null when nothing pages.
+ */
+export function firstSwipableFeedKey<T extends SwipeTrialMatchup>(
+  feed: readonly { kind: string; id: string }[],
+  itemsByKind: (kind: string) => readonly T[],
+  resolveCanonicalId: CategoryIdResolver,
+  options?: MatchupQueueOptions & {
+    excludeIdsFor?: (kind: string, anchorId: string) => ReadonlySet<string> | null | undefined;
+  },
+): string | null {
+  const lists = new Map<string, readonly T[]>();
+  const itemsFor = (kind: string) => {
+    const cached = lists.get(kind);
+    if (cached) return cached;
+    const next = itemsByKind(kind);
+    lists.set(kind, next);
+    return next;
+  };
+  for (const entry of feed) {
+    const queue = buildSameCategoryMatchupQueue(itemsFor(entry.kind), entry.id, resolveCanonicalId, {
+      kind: entry.kind,
+      restrictToPrimaryId: options?.restrictToPrimaryId,
+      excludeIds: options?.excludeIdsFor?.(entry.kind, entry.id) ?? options?.excludeIds,
+    });
+    if (queue.length >= 2) return `${entry.kind}:${entry.id}`;
+  }
+  return null;
 }
 
 /** First feed matchup whose category queue can actually page. */

@@ -29,6 +29,7 @@ import {
   snapshotOverallRatings,
 } from "@/lib/overallRatingDistribution";
 import { CrowdLine } from "@/components/vote/CrowdLine";
+import { blockSwipeVoteClick } from "@/components/vote/swipeGesture";
 import { ratingCrowdLine } from "@/lib/crowdLine";
 
 const ZONE_LABELS = ["Hate", "Dislike", "Neutral", "Like", "Love"] as const;
@@ -384,8 +385,12 @@ export function OverallRatingCard({
                 <button
                   key={label}
                   type="button"
-                  onClick={() => setSelectedRating(index + 1)}
+                  onClick={(event) => {
+                    if (blockSwipeVoteClick(event)) return;
+                    setSelectedRating(index + 1);
+                  }}
                   disabled={isPending}
+                  data-swipe-vote=""
                   className={`relative py-1.5 rounded-md border text-[10px] sm:text-[11px] font-medium transition-all duration-200 outline-none focus-visible:ring-2 focus-visible:ring-primary/50 ${
                     isActive
                       ? "bg-card text-foreground scale-[1.05]"
@@ -408,10 +413,14 @@ export function OverallRatingCard({
                 <div
                   key={value}
                   className="flex flex-col items-center cursor-pointer outline-none"
-                  onClick={() => !isPending && setSelectedRating(value)}
+                  onClick={(event) => {
+                    if (blockSwipeVoteClick(event)) return;
+                    if (!isPending) setSelectedRating(value);
+                  }}
                   tabIndex={0}
                   role="button"
                   aria-label={`Select ${value} out of 5 - ${ZONE_LABELS[value - 1]}`}
+                  data-swipe-vote=""
                   data-testid={`segment-${value}-${person.id}`}
                   onKeyDown={(e) => {
                     if (e.key === "Enter" || e.key === " ") {
@@ -458,9 +467,13 @@ export function OverallRatingCard({
           </div>
           <Button
             type="button"
-            onClick={handleSubmit}
+            onClick={(event) => {
+              if (blockSwipeVoteClick(event)) return;
+              handleSubmit(event);
+            }}
             disabled={!selectedRating || isPending}
             className="w-full bg-gradient-to-r from-blue-600 to-blue-500 border-blue-400/30 text-white shadow-lg shadow-blue-500/20"
+            data-swipe-vote=""
             data-testid={`button-submit-rating-${person.id}`}
           >
             {isPending ? (
@@ -531,6 +544,7 @@ export function OverallRatingCard({
                 size="sm"
                 onClick={handleChangeVote}
                 className="text-xs text-muted-foreground"
+                data-swipe-click-exempt="change"
                 data-testid={`button-change-rating-${person.id}`}
               >
                 Change

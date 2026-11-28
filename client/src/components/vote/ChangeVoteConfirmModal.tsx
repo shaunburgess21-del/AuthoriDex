@@ -108,6 +108,7 @@ export function ChangeVoteConfirmModal({
                 className="min-h-11 w-full bg-cyan-500 hover:bg-cyan-600 text-white border-cyan-600"
                 onClick={() => void onConfirm()}
                 disabled={confirmPending}
+                data-swipe-click-exempt="confirm"
                 data-testid="button-change-vote-confirm"
               >
                 {confirmPending ? (

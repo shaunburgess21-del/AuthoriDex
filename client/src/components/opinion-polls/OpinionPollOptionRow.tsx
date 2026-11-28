@@ -1,6 +1,7 @@
 import { useCallback, useRef, type MouseEvent, type PointerEvent } from "react";
 import { CheckCircle2, Maximize2 } from "lucide-react";
 import { getDisplayImageUrl } from "@/lib/imageTransform";
+import { blockSwipeVoteClick } from "@/components/vote/swipeGesture";
 import { cn } from "@/lib/utils";
 
 export type OpinionPollOptionRowOption = {
@@ -180,7 +181,11 @@ export function OpinionPollOptionRow({
         <button
           type="button"
           {...pointerProps}
-          onClick={(e) => guardClick(e, onVote)}
+          data-swipe-vote=""
+          onClick={(e) => guardClick(e, (event) => {
+            if (blockSwipeVoteClick(event)) return;
+            onVote?.(event);
+          })}
           disabled={disabled}
           className={`flex min-w-0 flex-1 items-center py-2.5 pl-2.5 pr-2 text-left transition-transform active:scale-[0.99] ${disabled ? "cursor-not-allowed" : "cursor-pointer"}`}
         >
@@ -249,6 +254,7 @@ export function OpinionPollOptionRow({
           disabled ? "cursor-not-allowed" : "cursor-pointer",
         )}
         {...pointerProps}
+        data-swipe-click-exempt="change"
         onClick={(e) => guardClick(e, onChangeVote)}
       >
         {contentColumn}

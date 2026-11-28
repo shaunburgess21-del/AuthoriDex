@@ -406,7 +406,10 @@ export function OpinionPollCard({
 
         <div className={feedLayout ? "mt-auto flex min-h-0 flex-1 flex-col justify-end" : undefined}>
         {!hasVoted ? (
-          <div className={cn("space-y-1.5", feedLayout && feedExpanded && "min-h-0 flex-1 overflow-y-auto md:max-h-full")}>
+          <div
+            className={cn("space-y-1.5", feedLayout && feedExpanded && "min-h-0 flex-1 overflow-y-auto md:max-h-full")}
+            data-swipe-scroll={feedLayout && feedExpanded ? "" : undefined}
+          >
             {visibleOptions.map((option, idx) => {
               const orderLabel = (option.orderIndex ?? idx) + 1;
               return (
@@ -426,7 +429,10 @@ export function OpinionPollCard({
             })}
           </div>
         ) : (
-          <div className={cn("space-y-1.5", feedLayout && feedExpanded && "min-h-0 flex-1 overflow-y-auto md:max-h-full")}>
+          <div
+            className={cn("space-y-1.5", feedLayout && feedExpanded && "min-h-0 flex-1 overflow-y-auto md:max-h-full")}
+            data-swipe-scroll={feedLayout && feedExpanded ? "" : undefined}
+          >
             {visibleOptions.map((option, idx) => {
               const isSelected = voted === option.id;
               const percent = totalVotes > 0 ? Math.round(((option.votes ?? 0) / totalVotes) * 100) : 0;

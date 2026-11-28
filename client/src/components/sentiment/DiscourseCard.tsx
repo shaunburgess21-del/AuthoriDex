@@ -25,6 +25,7 @@ import {
 } from "@/lib/sentimentPollVoteDisplay";
 import { sentimentPollVoteKey } from "@shared/lib/sentiment-poll-vote-target";
 import { toastUnhandledSentimentVoteError } from "@/lib/sentimentVoteFailure";
+import { blockSwipeVoteClick } from "@/components/vote/swipeGesture";
 
 type SentimentChoice = "agree" | "neutral" | "disagree";
 
@@ -289,24 +290,36 @@ export function DiscourseCard({
       {!voted ? (
         <div className={`flex flex-col gap-3 mt-auto ${feedLayout ? "shrink-0" : ""}`}>
           <button
-            onClick={() => handleVote('agree')}
+            onClick={(event) => {
+              if (blockSwipeVoteClick(event)) return;
+              void handleVote('agree');
+            }}
             className="w-full flex items-center justify-center gap-3 px-4 py-3.5 md:py-2.5 rounded-md bg-[#00C853]/10 border border-[#00C853]/50 text-[#00C853] text-sm font-medium transition-all duration-300 hover:border-[#00C853]/80 hover:bg-[#00C853]/20"
+            data-swipe-vote=""
             data-testid={`button-agree-${topic.id}`}
           >
             <ThumbsUp className="h-4 w-4 shrink-0" />
             <span>{getSentimentPollChoiceLabel("agree")}</span>
           </button>
           <button
-            onClick={() => handleVote('neutral')}
+            onClick={(event) => {
+              if (blockSwipeVoteClick(event)) return;
+              void handleVote('neutral');
+            }}
             className="w-full flex items-center justify-center gap-3 px-4 py-3.5 md:py-2.5 rounded-md bg-muted/40 border border-border text-foreground dark:bg-white/5 dark:border-white/40 dark:text-white text-sm font-medium transition-all duration-300 hover:border-foreground/40 hover:bg-muted/60 dark:hover:border-white/80 dark:hover:bg-white/15"
+            data-swipe-vote=""
             data-testid={`button-neutral-${topic.id}`}
           >
             <Minus className="h-4 w-4 shrink-0" />
             <span>{getSentimentPollChoiceLabel("neutral")}</span>
           </button>
           <button
-            onClick={() => handleVote('disagree')}
+            onClick={(event) => {
+              if (blockSwipeVoteClick(event)) return;
+              void handleVote('disagree');
+            }}
             className="w-full flex items-center justify-center gap-3 px-4 py-3.5 md:py-2.5 rounded-md bg-[#FF0000]/10 border border-[#FF0000]/50 text-[#FF0000] text-sm font-medium transition-all duration-300 hover:border-[#FF0000]/80 hover:bg-[#FF0000]/20"
+            data-swipe-vote=""
             data-testid={`button-disagree-${topic.id}`}
           >
             <ThumbsDown className="h-4 w-4 shrink-0" />
