@@ -2,16 +2,17 @@ import { useSyncExternalStore } from "react";
 import { VOTE_FEED_RELEASE_MATCHUP } from "@/lib/voteMixedFeed";
 
 /**
- * New-user welcome tour on /vote. Frontend only, once per device.
+ * New-user welcome tour on the vote hub. Frontend only, once per device.
  *
- * The tour never starts by itself. A preview tap, the checklist's
- * "Show me how" control, or a replay link queues a request. Skip and
- * completion both write the seen flag. A practice tap is a local choice:
- * it does not call a vote API, the anon budget, credits, XP, or scoring.
+ * Auto-start opens it once for a visitor with no ballot, after the feed
+ * has settled and sat idle. The seen flag is written when it opens, and
+ * again on Skip and Done. Checklist, menu, and footer replays still open
+ * when asked. A practice tap is a local choice: it does not call a vote
+ * API, the anon budget, credits, XP, or scoring.
  *
- * A prior vote does not start or block the tour. The checklist row
- * "Vote on a card" can tick from the anonymous budget (`used >= 1`) or
- * from GET /api/me/votes, and that tick only paints the checklist.
+ * The checklist row "Vote on a card" can tick from the anonymous budget
+ * (`used >= 1`) or from GET /api/me/votes. A tick blocks auto-start.
+ * Replays do not read it.
  */
 
 export const WELCOME_TOUR_SEEN_KEY = "voxdex_welcome_tour_seen";
@@ -34,9 +35,22 @@ export const WELCOME_TOUR_CARD_ATTR = "data-welcome-tour-h2h";
 /** How long to wait for a head-to-head card before the quick tour. */
 export const PRACTICE_CARD_WAIT_MS = 2500;
 
-export const TOUR_SOURCES = ["preview", "link", "replay"] as const;
+export const TOUR_SOURCES = ["preview", "link", "replay", "auto", "checklist", "menu", "footer"] as const;
 
 export type TourSource = (typeof TOUR_SOURCES)[number];
+
+/** Values stored on `tour_started`. Older request names fold into these. */
+export const TOUR_TELEMETRY_SOURCES = ["auto", "checklist", "menu", "footer", "replay"] as const;
+
+export type TourTelemetrySource = (typeof TOUR_TELEMETRY_SOURCES)[number];
+
+/** Idle time after the target card has settled, before auto-start opens. */
+export const TOUR_AUTOSTART_IDLE_MS = 1500;
+
+/** Same settle budget the spotlight uses before it paints a hole. */
+export const TOUR_SETTLED_BUDGET_MS = 1600;
+
+export const TOUR_SETTLED_FRAMES = 4;
 
 export const PRACTICE_STEPS = ["practice_tap", "practice_reveal", "your_turn"] as const;
 
@@ -106,28 +120,401 @@ let tourActive = false;
 let queuedSource: TourSource | null = null;
 
 export function isTourSource(value: unknown): value is TourSource {
-  return value === "preview" || value === "link" || value === "replay";
+  return typeof value === "string" && (TOUR_SOURCES as readonly string[]).includes(value);
 }
 
+export function tourTelemetrySource(source: TourSource): TourTelemetrySource {
+  if (source === "auto") return "auto";
+  if (source === "menu") return "menu";
+  if (source === "footer") return "footer";
+  if (source === "replay") return "replay";
+  return "checklist";
+}
+
+/** A loaded yes/no, or unknown because the read has not settled or failed. */
+export type LoadedVote = boolean | "unknown";
+
 export interface TourAutoStartInput {
-  /** `voxdex_welcome_tour_seen`. Skip and completion set it. Replay does not read it. */
+  /** `voxdex_welcome_tour_seen`. Opening, Skip, and completion set it. */
   seen?: boolean;
   /**
-   * Checklist "Vote on a card" tick. True after an anonymous budget spend
-   * or a signed-in ballot. Null while that answer is still loading.
+   * Checklist "Vote on a card" is ticked. True blocks auto-start.
+   * Null and false are not a tick; other probes still have to be known.
    */
   hasPriorVote?: boolean | null;
+  /** Device storage already has a ballot. Unknown when storage cannot be read. */
+  localHasVote?: LoadedVote;
+  /**
+   * Signed-in GET /api/me/votes has a row. `skip` when the visitor is signed out.
+   * Unknown while auth or the query has not settled, or the query failed.
+   */
+  signedInVotes?: boolean | "unknown" | "skip";
+  /** GET /api/matchups/user-votes is a non-empty map. */
+  matchupVotes?: LoadedVote;
+  /** Anonymous budget `used >= 1`. An authenticated payload is a loaded false. */
+  anonBudgetVote?: LoadedVote;
+}
+
+export type TourAutostartBlock = "seen" | "has_vote" | "data_unavailable";
+
+export type TourAutostartDecision =
+  | { start: true }
+  | { start: false; reason: TourAutostartBlock };
+
+/**
+ * Auto-start only for a brand-new visitor. No argument fails closed.
+ * A known ballot blocks even when another probe is still loading.
+ * Any required probe that is missing or failed blocks with no start.
+ */
+export function decideTourAutostart(input: TourAutoStartInput = {}): TourAutostartDecision {
+  if (input.seen) return { start: false, reason: "seen" };
+  const local = input.localHasVote ?? "unknown";
+  const signedIn = input.signedInVotes ?? "unknown";
+  const matchup = input.matchupVotes ?? "unknown";
+  const budget = input.anonBudgetVote ?? "unknown";
+  if (
+    input.hasPriorVote === true
+    || local === true
+    || signedIn === true
+    || matchup === true
+    || budget === true
+  ) {
+    return { start: false, reason: "has_vote" };
+  }
+  if (local === "unknown" || signedIn === "unknown" || matchup === "unknown" || budget === "unknown") {
+    return { start: false, reason: "data_unavailable" };
+  }
+  return { start: true };
+}
+
+export function shouldAutoStartTour(input?: TourAutoStartInput): boolean {
+  if (!input) return false;
+  return decideTourAutostart(input).start;
+}
+
+export interface TourQuerySnapshot {
+  status: "pending" | "success" | "error";
+  fetchStatus: "fetching" | "paused" | "idle";
+  data: unknown;
+}
+
+export interface TourAutostartGate {
+  /** True while auth or a required query is still in flight. Do not log yet. */
+  pending: boolean;
+  signals: TourAutoStartInput;
+}
+
+function probeFromQuery(
+  query: TourQuerySnapshot,
+  read: (data: unknown) => LoadedVote,
+): { pending: boolean; value: LoadedVote } {
+  if (query.status === "success") return { pending: false, value: read(query.data) };
+  if (query.status === "error") return { pending: false, value: "unknown" };
+  return { pending: true, value: "unknown" };
+}
+
+/** Matchup user-votes payload. A non-object is unknown, not an empty ballot. */
+export function matchupVotesFromPayload(data: unknown): LoadedVote {
+  if (!data || typeof data !== "object" || Array.isArray(data)) return "unknown";
+  return Object.keys(data).length > 0;
+}
+
+/** Anonymous budget payload. Authenticated responses have no anon ballot. */
+export function anonBudgetVoteFromPayload(data: unknown): LoadedVote {
+  if (!data || typeof data !== "object" || Array.isArray(data)) return "unknown";
+  const row = data as { authenticated?: unknown; used?: unknown };
+  if (row.authenticated === true) return false;
+  if (row.authenticated === false && typeof row.used === "number" && Number.isFinite(row.used)) {
+    return row.used >= 1;
+  }
+  return "unknown";
+}
+
+/** Signed-in votes list. A non-array is unknown, not proof the list is empty. */
+export function signedInVotesFromPayload(data: unknown): LoadedVote {
+  if (!Array.isArray(data)) return "unknown";
+  return data.some((row) => row != null && typeof row === "object");
+}
+
+const EVER_VOTED_KEY = "authoridex-has-ever-voted";
+const LIFETIME_VOTE_KEY = "voxdex_lifetime_vote_count";
+const SESSION_VOTE_KEY = "voxdex_funnel_session_votes";
+
+export interface ListableVoteStorage {
+  getItem(key: string): string | null;
+  readonly length: number;
+  key(index: number): string | null;
+}
+
+/** Device ballots. A thrown read is unknown so auto-start fails closed. */
+export function readLocalHasVote(
+  local: ListableVoteStorage | null,
+  session: Pick<TourStorage, "getItem"> | null,
+): LoadedVote {
+  try {
+    if (session) {
+      const sessionVotes = Number(session.getItem(SESSION_VOTE_KEY));
+      if (Number.isFinite(sessionVotes) && sessionVotes >= 1) return true;
+    }
+  } catch {
+    return "unknown";
+  }
+  if (!local) return "unknown";
+  try {
+    if (local.getItem(EVER_VOTED_KEY) === "1") return true;
+    const lifetime = Number(local.getItem(LIFETIME_VOTE_KEY));
+    if (Number.isFinite(lifetime) && lifetime >= 1) return true;
+    for (let index = 0; index < local.length; index += 1) {
+      const key = local.key(index);
+      if (!key) continue;
+      if (!key.startsWith("sentiment-vote-") && !key.startsWith("vote_")) continue;
+      const value = local.getItem(key);
+      if (value) return true;
+    }
+    return false;
+  } catch {
+    return "unknown";
+  }
 }
 
 /**
- * The tour is opt-in. Seen or not, and with or without a prior vote,
- * nothing opens it on its own. Callers start it through `requestWelcomeTour`.
+ * Fold the queries the vote page already runs into auto-start signals.
+ * This does not fetch. A known ballot wins over a query that is still loading.
  */
-export function shouldAutoStartTour(input?: TourAutoStartInput): boolean {
-  // The seen flag and a prior vote are not start conditions.
-  void input?.seen;
-  void input?.hasPriorVote;
-  return false;
+export function tourSignalsFromQueries(input: {
+  seen: boolean;
+  authPending: boolean;
+  signedIn: boolean;
+  localHasVote: LoadedVote;
+  checklistTicked: boolean;
+  matchupVotes: TourQuerySnapshot;
+  anonBudget: TourQuerySnapshot;
+  meVotes: TourQuerySnapshot;
+}): TourAutostartGate {
+  const matchup = probeFromQuery(input.matchupVotes, matchupVotesFromPayload);
+  const budget = probeFromQuery(input.anonBudget, anonBudgetVoteFromPayload);
+  const me = input.authPending
+    ? { pending: true, value: "unknown" as const }
+    : input.signedIn
+      ? probeFromQuery(input.meVotes, signedInVotesFromPayload)
+      : { pending: false, value: "skip" as const };
+  const signals: TourAutoStartInput = {
+    seen: input.seen,
+    hasPriorVote: input.checklistTicked || me.value === true || (budget.value === true && !input.signedIn),
+    localHasVote: input.localHasVote,
+    signedInVotes: me.value,
+    matchupVotes: matchup.value,
+    anonBudgetVote: budget.value,
+  };
+  const decision = decideTourAutostart(signals);
+  if (!decision.start && decision.reason !== "data_unavailable") {
+    return { pending: false, signals };
+  }
+  const loading = input.authPending || matchup.pending || budget.pending || me.pending;
+  return { pending: loading, signals };
+}
+
+export type AutostartMachine =
+  | { status: "pending"; settled: boolean }
+  | { status: "open" }
+  | { status: "cancelled" };
+
+export type AutostartEvent =
+  | { type: "settled" }
+  | { type: "idle_elapsed" }
+  | { type: "scroll" | "tap" | "vote" | "menu" | "dialog" | "leave" };
+
+/** Pending auto-start. Interaction cancels it. Idle only opens after settle. */
+export function stepAutostart(state: AutostartMachine, event: AutostartEvent): AutostartMachine {
+  if (state.status !== "pending") return state;
+  if (event.type === "settled") return { status: "pending", settled: true };
+  if (event.type === "idle_elapsed") return state.settled ? { status: "open" } : state;
+  return { status: "cancelled" };
+}
+
+export interface TourPromptBlock {
+  dialogOpen: boolean;
+  helpChatOpen: boolean;
+  firstVoteNudgeOpen: boolean;
+  authSurface: boolean;
+  quickVoteNudgeOpen: boolean;
+}
+
+/** Other first-visit or modal UI. Auto-start must not paint over these. */
+export function tourBlockedByOtherPrompt(input: TourPromptBlock): boolean {
+  return input.dialogOpen
+    || input.helpChatOpen
+    || input.firstVoteNudgeOpen
+    || input.authSurface
+    || input.quickVoteNudgeOpen;
+}
+
+export interface ProgrammaticScrollState {
+  depth: number;
+  until: number;
+}
+
+export function emptyProgrammaticScroll(): ProgrammaticScrollState {
+  return { depth: 0, until: 0 };
+}
+
+/** Instant jumps settle in a frame. Smooth scrolls keep the flag until they finish. */
+export function programmaticScrollHoldMs(behavior: unknown): number {
+  return behavior === "smooth" ? 900 : 48;
+}
+
+export function programmaticScrollBehavior(args: readonly unknown[]): unknown {
+  for (const arg of args) {
+    if (arg && typeof arg === "object" && "behavior" in arg) {
+      return (arg as { behavior?: unknown }).behavior;
+    }
+  }
+  return undefined;
+}
+
+export function noteProgrammaticScroll(
+  state: ProgrammaticScrollState,
+  now: number,
+  holdMs: number,
+): ProgrammaticScrollState {
+  return {
+    depth: state.depth + 1,
+    until: Math.max(state.until, now + Math.max(0, holdMs)),
+  };
+}
+
+export function endProgrammaticScroll(state: ProgrammaticScrollState): ProgrammaticScrollState {
+  return { depth: Math.max(0, state.depth - 1), until: state.until };
+}
+
+export function programmaticScrollActive(state: ProgrammaticScrollState, now: number): boolean {
+  return state.depth > 0 || now < state.until;
+}
+
+/**
+ * A user moved the page. Programmatic scrollTo / scrollBy / scrollIntoView
+ * and sub-pixel noise do not count. A scrollbar drag is a user scroll.
+ */
+export function userScrollCancelsAutostart(input: {
+  programmatic: boolean;
+  deltaY: number;
+}): boolean {
+  if (input.programmatic) return false;
+  return Math.abs(input.deltaY) >= 1;
+}
+
+/** Wheel and trackpad input, including a horizontal flick. */
+export function wheelCancelsAutostart(deltaX: number, deltaY: number): boolean {
+  return Math.abs(deltaX) >= 1 || Math.abs(deltaY) >= 1;
+}
+
+const TOUR_SKIP_SELECTOR = "[data-testid='welcome-tour-skip'], [data-welcome-tour-skip]";
+
+/** True when the event is on Skip, including a text node inside the button. */
+export function eventTargetsTourSkip(target: EventTarget | null): boolean {
+  const el = elementFromTarget(target);
+  if (!el || typeof el.closest !== "function") return false;
+  return Boolean(el.closest(TOUR_SKIP_SELECTOR));
+}
+
+function elementFromTarget(target: EventTarget | null): { closest(selector: string): unknown } | null {
+  if (!target || typeof target !== "object") return null;
+  if (typeof Element !== "undefined" && target instanceof Element) return target;
+  if (typeof Node !== "undefined" && target instanceof Node) return target.parentElement;
+  if ("closest" in target && typeof (target as { closest?: unknown }).closest === "function") {
+    return target as { closest(selector: string): unknown };
+  }
+  return null;
+}
+
+type ScrollHost = Window & {
+  scrollTo: Window["scrollTo"];
+  scrollBy: Window["scrollBy"];
+};
+
+/**
+ * From the moment the vote hub mounts. User scrolls cancel a pending
+ * auto-start. scrollTo, scrollBy, and scrollIntoView are marked so the
+ * tour's own reveal and scroll restoration do not.
+ */
+export function bindAutostartScrollWatch(win: Window, onUserScroll: () => void): () => void {
+  let state = emptyProgrammaticScroll();
+  let lastY = win.scrollY;
+  let fired = false;
+  const fire = () => {
+    if (fired) return;
+    fired = true;
+    onUserScroll();
+  };
+  const consider = () => {
+    const nextY = win.scrollY;
+    const deltaY = nextY - lastY;
+    lastY = nextY;
+    if (userScrollCancelsAutostart({
+      programmatic: programmaticScrollActive(state, Date.now()),
+      deltaY,
+    })) {
+      fire();
+    }
+  };
+  const begin = (behavior: unknown) => {
+    state = noteProgrammaticScroll(state, Date.now(), programmaticScrollHoldMs(behavior));
+    const release = () => {
+      state = endProgrammaticScroll(state);
+    };
+    win.setTimeout(release, 0);
+  };
+
+  const host = win as ScrollHost;
+  const originalTo = host.scrollTo.bind(host);
+  const originalBy = host.scrollBy.bind(host);
+  const proto = typeof Element !== "undefined" ? Element.prototype : null;
+  const originalInto = proto ? proto.scrollIntoView : null;
+
+  const wrappedTo = function (this: Window, ...args: unknown[]) {
+    begin(programmaticScrollBehavior(args));
+    return originalTo.apply(this, args as never);
+  } as Window["scrollTo"];
+  const wrappedBy = function (this: Window, ...args: unknown[]) {
+    begin(programmaticScrollBehavior(args));
+    return originalBy.apply(this, args as never);
+  } as Window["scrollBy"];
+  const wrappedInto = function (this: Element, arg?: boolean | ScrollIntoViewOptions) {
+    begin(arg && typeof arg === "object" ? arg.behavior : undefined);
+    return originalInto?.call(this, arg);
+  };
+
+  try {
+    host.scrollTo = wrappedTo;
+    host.scrollBy = wrappedBy;
+    if (proto && originalInto) proto.scrollIntoView = wrappedInto;
+  } catch {
+    /* non-writable in this environment */
+  }
+
+  const onScroll = () => consider();
+  const onWheel = (event: Event) => {
+    if (!("deltaX" in event) || !("deltaY" in event)) return;
+    const wheel = event as WheelEvent;
+    if (wheelCancelsAutostart(Number(wheel.deltaX) || 0, Number(wheel.deltaY) || 0)) fire();
+  };
+  const onTouch = () => fire();
+  win.addEventListener("scroll", onScroll, { capture: true, passive: true });
+  win.addEventListener("wheel", onWheel, { capture: true, passive: true });
+  win.addEventListener("touchmove", onTouch, { capture: true, passive: true });
+
+  return () => {
+    win.removeEventListener("scroll", onScroll, true);
+    win.removeEventListener("wheel", onWheel, true);
+    win.removeEventListener("touchmove", onTouch, true);
+    try {
+      if (host.scrollTo === wrappedTo) host.scrollTo = originalTo;
+      if (host.scrollBy === wrappedBy) host.scrollBy = originalBy;
+      if (proto && originalInto && proto.scrollIntoView === wrappedInto) proto.scrollIntoView = originalInto;
+    } catch {
+      /* already restored */
+    }
+  };
 }
 
 function readFlag(storage: Pick<TourStorage, "getItem">, key: string): boolean {
@@ -590,6 +977,86 @@ export function lockDocumentScroll(doc: Document): () => void {
   };
 }
 
+function settledBox(node: HTMLElement | null): RectBox | null {
+  if (!node) return null;
+  const box = node.getBoundingClientRect();
+  if (box.width <= 0 || box.height <= 0) return null;
+  return { top: box.top, left: box.left, width: box.width, height: box.height };
+}
+
+function sameSettledBox(a: RectBox | null, b: RectBox | null): boolean {
+  if (a === b) return true;
+  if (!a || !b) return false;
+  return Math.abs(a.top - b.top) < 0.5
+    && Math.abs(a.left - b.left) < 0.5
+    && Math.abs(a.width - b.width) < 0.5
+    && Math.abs(a.height - b.height) < 0.5;
+}
+
+function nextPaint(): Promise<void> {
+  return new Promise((resolve) => {
+    requestAnimationFrame(() => resolve());
+  });
+}
+
+/**
+ * The spotlight and auto-start share this. The rect must sit still for
+ * several frames. Resize and intersection reset that count when the feed
+ * spacer, an image, or a swapped virtualized node moves the target.
+ */
+export async function waitForSettledNode(
+  measureNode: () => HTMLElement | null,
+  cancelled?: () => boolean,
+): Promise<RectBox | null> {
+  let last = settledBox(measureNode());
+  let stable = 0;
+  let dirty = false;
+  const mark = () => {
+    dirty = true;
+  };
+  const ro = typeof ResizeObserver !== "undefined" ? new ResizeObserver(mark) : null;
+  const io = typeof IntersectionObserver !== "undefined"
+    ? new IntersectionObserver(mark, { threshold: [0, 0.25, 0.5, 0.75, 1] })
+    : null;
+  let watching: HTMLElement | null = null;
+  const watch = (node: HTMLElement | null) => {
+    if (node === watching) return;
+    ro?.disconnect();
+    io?.disconnect();
+    watching = node;
+    if (!node) return;
+    ro?.observe(node);
+    if (node.parentElement) ro?.observe(node.parentElement);
+    const feed = node.closest("[data-testid='vote-mixed-feed']");
+    if (feed instanceof HTMLElement) ro?.observe(feed);
+    io?.observe(node);
+  };
+  watch(measureNode());
+  const started = performance.now();
+  while (performance.now() - started < TOUR_SETTLED_BUDGET_MS && stable < TOUR_SETTLED_FRAMES) {
+    if (cancelled?.()) break;
+    await nextPaint();
+    if (cancelled?.()) break;
+    const node = measureNode();
+    if (node !== watching) {
+      watch(node);
+      dirty = true;
+    }
+    const next = settledBox(node);
+    if (dirty) {
+      dirty = false;
+      stable = 0;
+      last = next;
+      continue;
+    }
+    stable = sameSettledBox(last, next) && next ? stable + 1 : 0;
+    last = next;
+  }
+  ro?.disconnect();
+  io?.disconnect();
+  return cancelled?.() ? null : last;
+}
+
 function browserSession(): TourStorage | null {
   try {
     if (typeof sessionStorage === "undefined") return null;
@@ -744,13 +1211,16 @@ export function setTourPracticeHandler(handler: ((side: "a" | "b") => void) | nu
 
 function clearPracticeGuard(): void {
   bindTourPracticeGuard(null);
-  practiceHandler = null;
 }
 
 function blockFeedPointer(event: Event): void {
+  if (eventTargetsTourSkip(event.target)) return;
   const el = event.target instanceof Element ? event.target : null;
   if (el?.closest("[data-welcome-tour-overlay]")) return;
-  if (guardNode && el && guardNode.contains(el)) return;
+  // The practice listener has to be installed before a card tap is let
+  // through. Otherwise the document blocker eats pointerdown and the
+  // later card listener never sees a complete gesture.
+  if (practiceHandler && guardNode && el && guardNode.contains(el)) return;
   event.preventDefault();
   event.stopPropagation();
 }
@@ -836,13 +1306,16 @@ export function subscribeTourRequest(listener: () => void): () => void {
   };
 }
 
-/** Queue a tour. Same-tab listeners hear it; a later /vote mount reads session storage. */
+/**
+ * Queue a tour. Listeners run before the vote blocker so the host can
+ * attach the practice handler first. A later /vote mount reads session storage.
+ */
 export function requestWelcomeTour(source: TourSource): void {
-  armVoteBlock();
   queuedSource = source;
   const session = browserSession();
   if (session) writeTourPending(session, source);
   for (const listener of requestListeners) listener();
+  armVoteBlock();
 }
 
 export function takeTourRequest(): TourSource | null {
@@ -859,6 +1332,7 @@ export function resetWelcomeTourBus(): void {
   queuedSource = null;
   tourActive = false;
   clearVoteBlock();
+  setTourPracticeHandler(null);
   clearTourPracticeSelection();
   practiceCandidates = null;
   activeListeners.clear();

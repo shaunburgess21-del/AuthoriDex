@@ -486,7 +486,7 @@ export function UserMenu() {
   const replayPending = useRef(false);
 
   const beginReplay = () => {
-    requestWelcomeTour("replay");
+    requestWelcomeTour("menu");
     const path = typeof window === "undefined" ? "" : window.location.pathname;
     const destination = tourReplayDestination(path);
     if (destination) setLocation(destination);

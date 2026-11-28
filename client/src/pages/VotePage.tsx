@@ -4428,7 +4428,7 @@ export default function VotePage() {
         <div className="text-center pb-8">
           <button
             type="button"
-            onClick={() => requestWelcomeTour("replay")}
+            onClick={() => requestWelcomeTour("footer")}
             className="text-sm text-muted-foreground hover:text-cyan-600 dark:hover:text-cyan-400 transition-colors"
             data-testid="button-footer-how-it-works-vote"
           >
