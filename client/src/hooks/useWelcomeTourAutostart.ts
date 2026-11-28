@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useRef } from "react";
+import { useEffect, useLayoutEffect, useMemo, useRef } from "react";
 import { useQuery } from "@tanstack/react-query";
 import { useAuth } from "@/contexts/AuthContext";
 import { ANON_BUDGET_QUERY_KEY } from "@/hooks/useAnonBudget";
@@ -12,6 +12,7 @@ import { VOTE_FEED_REVEAL_FIRST_MATCHUP } from "@/lib/voteMixedFeed";
 import {
   TOUR_AUTOSTART_IDLE_MS,
   WELCOME_TOUR_CARD_ATTR,
+  bindAutostartScrollWatch,
   decideTourAutostart,
   isWelcomeTourActive,
   pickPracticeTarget,
@@ -153,6 +154,15 @@ export function useWelcomeTourAutostart(): void {
   const signalsRef = useRef(gate.signals);
   signalsRef.current = gate.signals;
   const loggedReason = useRef<string | null>(null);
+  const userScrolledRef = useRef(false);
+  const onUserScrollRef = useRef<(() => void) | null>(null);
+
+  useLayoutEffect(() => {
+    return bindAutostartScrollWatch(window, () => {
+      userScrolledRef.current = true;
+      onUserScrollRef.current?.();
+    });
+  }, []);
 
   useEffect(() => {
     if (gate.pending) return;
@@ -169,6 +179,13 @@ export function useWelcomeTourAutostart(): void {
     try {
       if (readTourPending(window.sessionStorage)) return;
     } catch {
+      return;
+    }
+    if (userScrolledRef.current) {
+      if (loggedReason.current !== "interrupted") {
+        loggedReason.current = "interrupted";
+        logFunnelEvent("tour_autostart_suppressed", "vote", { reason: "interrupted" });
+      }
       return;
     }
 
@@ -193,8 +210,8 @@ export function useWelcomeTourAutostart(): void {
       if (machine.status === "cancelled") suppress("interrupted");
     };
 
-    const onWheel = () => cancel("scroll");
-    const onTouch = () => cancel("scroll");
+    onUserScrollRef.current = () => cancel("scroll");
+
     const onPointer = (event: Event) => {
       const target = event.target;
       const menu = target instanceof Element && Boolean(target.closest(
@@ -207,20 +224,14 @@ export function useWelcomeTourAutostart(): void {
         || event.key === "ArrowUp" || event.key === "ArrowDown" || event.key === "Home" || event.key === "End";
       if (scrolls) cancel("scroll");
     };
-    const onScroll = () => {
-      if (machine.status === "pending" && machine.settled) cancel("scroll");
-    };
     const onLeave = () => cancel("leave");
     const onDialog = () => {
       if (tourBlockedByOtherPrompt(readPromptBlock())) cancel("dialog");
     };
     const unsubscribeVote = subscribeDailyVoteGoal(() => cancel("vote"));
-    window.addEventListener("wheel", onWheel, { passive: true });
-    window.addEventListener("touchmove", onTouch, { passive: true });
     window.addEventListener("pointerdown", onPointer, true);
     window.addEventListener("keydown", onKey);
     window.addEventListener("pagehide", onLeave);
-    window.addEventListener("scroll", onScroll, { capture: true, passive: true });
     const observer = typeof MutationObserver !== "undefined"
       ? new MutationObserver(onDialog)
       : null;
@@ -292,13 +303,11 @@ export function useWelcomeTourAutostart(): void {
 
     return () => {
       stop = true;
+      onUserScrollRef.current = null;
       window.clearTimeout(idleTimer);
-      window.removeEventListener("wheel", onWheel);
-      window.removeEventListener("touchmove", onTouch);
       window.removeEventListener("pointerdown", onPointer, true);
       window.removeEventListener("keydown", onKey);
       window.removeEventListener("pagehide", onLeave);
-      window.removeEventListener("scroll", onScroll, true);
       observer?.disconnect();
       unsubscribeVote();
       if (!opened && !suppressed && window.location.pathname !== path) {

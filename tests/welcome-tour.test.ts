@@ -36,7 +36,16 @@ import {
   setWelcomeTourActive,
   tourPracticeIgnoresVote,
   anonBudgetVoteFromPayload,
+  bindAutostartScrollWatch,
   decideTourAutostart,
+  emptyProgrammaticScroll,
+  endProgrammaticScroll,
+  eventTargetsTourSkip,
+  noteProgrammaticScroll,
+  programmaticScrollActive,
+  programmaticScrollHoldMs,
+  userScrollCancelsAutostart,
+  wheelCancelsAutostart,
   matchupVotesFromPayload,
   readLocalHasVote,
   shouldAutoStartTour,
@@ -711,7 +720,7 @@ describe("welcome tour auto-start", () => {
     assert.deepEqual(stepAutostart(state, { type: "idle_elapsed" }), { status: "open" });
     for (const type of ["scroll", "tap", "vote", "menu", "dialog", "leave"] as const) {
       assert.deepEqual(
-        stepAutostart({ status: "pending", settled: true }, { type }),
+        stepAutostart({ status: "pending", settled: false }, { type }),
         { status: "cancelled" },
       );
     }
@@ -750,6 +759,97 @@ describe("welcome tour auto-start", () => {
     assert.match(tourUi, /logFunnelEvent\("tour_skipped", "vote"/);
     assert.match(tourUi, /logFunnelEvent\("tour_completed", "vote"\)/);
     assert.match(tourUi, /data-testid="welcome-tour-skip"/);
+    assert.match(tourUi, /data-welcome-tour-skip=""/);
+    assert.match(tourUi, /onPointerDown=\{\(event\) => \{/);
+    assert.match(tourUi, /swallowTrailingPointer\(\)/);
+    assert.match(tourUi, /pointer-events-auto relative z-\[91\]/);
+    assert.match(tourUi, /phase.status === "running" && step != null/);
+    const block = tourLib.slice(
+      tourLib.indexOf("function blockFeedPointer"),
+      tourLib.indexOf("function armVoteBlock"),
+    );
+    assert.ok(block.indexOf("eventTargetsTourSkip") < block.indexOf("preventDefault"));
+    const skip = { closest: (selector: string) => selector.includes("welcome-tour-skip") ? skip : null };
+    const card = { closest: () => null };
+    assert.equal(eventTargetsTourSkip(skip), true);
+    assert.equal(eventTargetsTourSkip(card), false);
+    assert.equal(eventTargetsTourSkip(null), false);
+  });
+
+  it("cancels on a user scroll from the first moment, and ignores the tour's own scroll", () => {
+    assert.equal(userScrollCancelsAutostart({ programmatic: false, deltaY: 24 }), true);
+    assert.equal(userScrollCancelsAutostart({ programmatic: false, deltaY: -8 }), true);
+    assert.equal(userScrollCancelsAutostart({ programmatic: true, deltaY: 400 }), false);
+    assert.equal(userScrollCancelsAutostart({ programmatic: false, deltaY: 0 }), false);
+    assert.equal(wheelCancelsAutostart(0, 12), true);
+    assert.equal(wheelCancelsAutostart(-4, 0), true);
+    assert.equal(wheelCancelsAutostart(0, 0), false);
+    assert.equal(programmaticScrollHoldMs("auto"), 48);
+    assert.equal(programmaticScrollHoldMs("smooth"), 900);
+
+    const now = 5_000;
+    let mark = noteProgrammaticScroll(emptyProgrammaticScroll(), now, 48);
+    assert.equal(programmaticScrollActive(mark, now), true);
+    mark = endProgrammaticScroll(mark);
+    assert.equal(programmaticScrollActive(mark, now + 10), true);
+    assert.equal(programmaticScrollActive(mark, now + 48), false);
+
+    const hook = readFileSync(
+      new URL("../client/src/hooks/useWelcomeTourAutostart.ts", import.meta.url),
+      "utf8",
+    );
+    assert.match(hook, /return bindAutostartScrollWatch\(window/);
+    assert.equal(hook.includes('machine.settled) cancel("scroll")'), false);
+    assert.equal(hook.includes("if (machine.status === \"pending\" && machine.settled) cancel"), false);
+
+    const realNow = Date.now;
+    let clock = 10_000;
+    Date.now = () => clock;
+    const listeners = new Map<string, Array<(event: Event) => void>>();
+    const timers: Array<() => void> = [];
+    let y = 0;
+    const win = {
+      get scrollY() {
+        return y;
+      },
+      set scrollY(value: number) {
+        y = value;
+      },
+      setTimeout(fn: () => void) {
+        timers.push(fn);
+        return timers.length;
+      },
+      addEventListener(type: string, fn: (event: Event) => void) {
+        const list = listeners.get(type) ?? [];
+        list.push(fn);
+        listeners.set(type, list);
+      },
+      removeEventListener(type: string, fn: (event: Event) => void) {
+        listeners.set(type, (listeners.get(type) ?? []).filter((item) => item !== fn));
+      },
+      scrollTo(_x: number, top?: number) {
+        y = typeof _x === "object" && _x && "top" in _x ? Number((_x as { top: number }).top) : Number(top ?? 0);
+        for (const fn of listeners.get("scroll") ?? []) fn(new Event("scroll"));
+      },
+      scrollBy() {},
+    };
+    let scrolls = 0;
+    const release = bindAutostartScrollWatch(win as unknown as Window, () => {
+      scrolls += 1;
+    });
+    win.scrollTo(0, 180);
+    assert.equal(scrolls, 0);
+    for (const fn of timers.splice(0)) fn();
+    clock += 1_000;
+    y = 260;
+    for (const fn of listeners.get("scroll") ?? []) fn(new Event("scroll"));
+    assert.equal(scrolls, 1);
+    for (const fn of listeners.get("wheel") ?? []) {
+      fn({ deltaX: 0, deltaY: 20 } as unknown as Event);
+    }
+    assert.equal(scrolls, 1);
+    release();
+    Date.now = realNow;
   });
 
   it("does not issue a vote request from auto-start or the practice tap", () => {

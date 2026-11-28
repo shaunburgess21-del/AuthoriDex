@@ -349,6 +349,174 @@ export function tourBlockedByOtherPrompt(input: TourPromptBlock): boolean {
     || input.quickVoteNudgeOpen;
 }
 
+export interface ProgrammaticScrollState {
+  depth: number;
+  until: number;
+}
+
+export function emptyProgrammaticScroll(): ProgrammaticScrollState {
+  return { depth: 0, until: 0 };
+}
+
+/** Instant jumps settle in a frame. Smooth scrolls keep the flag until they finish. */
+export function programmaticScrollHoldMs(behavior: unknown): number {
+  return behavior === "smooth" ? 900 : 48;
+}
+
+export function programmaticScrollBehavior(args: readonly unknown[]): unknown {
+  for (const arg of args) {
+    if (arg && typeof arg === "object" && "behavior" in arg) {
+      return (arg as { behavior?: unknown }).behavior;
+    }
+  }
+  return undefined;
+}
+
+export function noteProgrammaticScroll(
+  state: ProgrammaticScrollState,
+  now: number,
+  holdMs: number,
+): ProgrammaticScrollState {
+  return {
+    depth: state.depth + 1,
+    until: Math.max(state.until, now + Math.max(0, holdMs)),
+  };
+}
+
+export function endProgrammaticScroll(state: ProgrammaticScrollState): ProgrammaticScrollState {
+  return { depth: Math.max(0, state.depth - 1), until: state.until };
+}
+
+export function programmaticScrollActive(state: ProgrammaticScrollState, now: number): boolean {
+  return state.depth > 0 || now < state.until;
+}
+
+/**
+ * A user moved the page. Programmatic scrollTo / scrollBy / scrollIntoView
+ * and sub-pixel noise do not count. A scrollbar drag is a user scroll.
+ */
+export function userScrollCancelsAutostart(input: {
+  programmatic: boolean;
+  deltaY: number;
+}): boolean {
+  if (input.programmatic) return false;
+  return Math.abs(input.deltaY) >= 1;
+}
+
+/** Wheel and trackpad input, including a horizontal flick. */
+export function wheelCancelsAutostart(deltaX: number, deltaY: number): boolean {
+  return Math.abs(deltaX) >= 1 || Math.abs(deltaY) >= 1;
+}
+
+const TOUR_SKIP_SELECTOR = "[data-testid='welcome-tour-skip'], [data-welcome-tour-skip]";
+
+/** True when the event is on Skip, including a text node inside the button. */
+export function eventTargetsTourSkip(target: EventTarget | null): boolean {
+  const el = elementFromTarget(target);
+  if (!el || typeof el.closest !== "function") return false;
+  return Boolean(el.closest(TOUR_SKIP_SELECTOR));
+}
+
+function elementFromTarget(target: EventTarget | null): { closest(selector: string): unknown } | null {
+  if (!target || typeof target !== "object") return null;
+  if (typeof Element !== "undefined" && target instanceof Element) return target;
+  if (typeof Node !== "undefined" && target instanceof Node) return target.parentElement;
+  if ("closest" in target && typeof (target as { closest?: unknown }).closest === "function") {
+    return target as { closest(selector: string): unknown };
+  }
+  return null;
+}
+
+type ScrollHost = Window & {
+  scrollTo: Window["scrollTo"];
+  scrollBy: Window["scrollBy"];
+};
+
+/**
+ * From the moment the vote hub mounts. User scrolls cancel a pending
+ * auto-start. scrollTo, scrollBy, and scrollIntoView are marked so the
+ * tour's own reveal and scroll restoration do not.
+ */
+export function bindAutostartScrollWatch(win: Window, onUserScroll: () => void): () => void {
+  let state = emptyProgrammaticScroll();
+  let lastY = win.scrollY;
+  let fired = false;
+  const fire = () => {
+    if (fired) return;
+    fired = true;
+    onUserScroll();
+  };
+  const consider = () => {
+    const nextY = win.scrollY;
+    const deltaY = nextY - lastY;
+    lastY = nextY;
+    if (userScrollCancelsAutostart({
+      programmatic: programmaticScrollActive(state, Date.now()),
+      deltaY,
+    })) {
+      fire();
+    }
+  };
+  const begin = (behavior: unknown) => {
+    state = noteProgrammaticScroll(state, Date.now(), programmaticScrollHoldMs(behavior));
+    const release = () => {
+      state = endProgrammaticScroll(state);
+    };
+    win.setTimeout(release, 0);
+  };
+
+  const host = win as ScrollHost;
+  const originalTo = host.scrollTo.bind(host);
+  const originalBy = host.scrollBy.bind(host);
+  const proto = typeof Element !== "undefined" ? Element.prototype : null;
+  const originalInto = proto ? proto.scrollIntoView : null;
+
+  const wrappedTo = function (this: Window, ...args: unknown[]) {
+    begin(programmaticScrollBehavior(args));
+    return originalTo.apply(this, args as never);
+  } as Window["scrollTo"];
+  const wrappedBy = function (this: Window, ...args: unknown[]) {
+    begin(programmaticScrollBehavior(args));
+    return originalBy.apply(this, args as never);
+  } as Window["scrollBy"];
+  const wrappedInto = function (this: Element, arg?: boolean | ScrollIntoViewOptions) {
+    begin(arg && typeof arg === "object" ? arg.behavior : undefined);
+    return originalInto?.call(this, arg);
+  };
+
+  try {
+    host.scrollTo = wrappedTo;
+    host.scrollBy = wrappedBy;
+    if (proto && originalInto) proto.scrollIntoView = wrappedInto;
+  } catch {
+    /* non-writable in this environment */
+  }
+
+  const onScroll = () => consider();
+  const onWheel = (event: Event) => {
+    if (!("deltaX" in event) || !("deltaY" in event)) return;
+    const wheel = event as WheelEvent;
+    if (wheelCancelsAutostart(Number(wheel.deltaX) || 0, Number(wheel.deltaY) || 0)) fire();
+  };
+  const onTouch = () => fire();
+  win.addEventListener("scroll", onScroll, { capture: true, passive: true });
+  win.addEventListener("wheel", onWheel, { capture: true, passive: true });
+  win.addEventListener("touchmove", onTouch, { capture: true, passive: true });
+
+  return () => {
+    win.removeEventListener("scroll", onScroll, true);
+    win.removeEventListener("wheel", onWheel, true);
+    win.removeEventListener("touchmove", onTouch, true);
+    try {
+      if (host.scrollTo === wrappedTo) host.scrollTo = originalTo;
+      if (host.scrollBy === wrappedBy) host.scrollBy = originalBy;
+      if (proto && originalInto && proto.scrollIntoView === wrappedInto) proto.scrollIntoView = originalInto;
+    } catch {
+      /* already restored */
+    }
+  };
+}
+
 function readFlag(storage: Pick<TourStorage, "getItem">, key: string): boolean {
   try {
     return storage.getItem(key) === "1";
@@ -1046,6 +1214,7 @@ function clearPracticeGuard(): void {
 }
 
 function blockFeedPointer(event: Event): void {
+  if (eventTargetsTourSkip(event.target)) return;
   const el = event.target instanceof Element ? event.target : null;
   if (el?.closest("[data-welcome-tour-overlay]")) return;
   // The practice listener has to be installed before a card tap is let

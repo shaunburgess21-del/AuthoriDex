@@ -407,6 +407,21 @@ function barWidth(value: number): string {
   return `${Math.min(100, Math.max(0, value))}%`;
 }
 
+/** Eat the pointerup and click that follow a Skip press, so they cannot land on a card. */
+function swallowTrailingPointer(): void {
+  if (typeof document === "undefined") return;
+  const stop = (event: Event) => {
+    event.preventDefault();
+    event.stopPropagation();
+  };
+  document.addEventListener("pointerup", stop, true);
+  document.addEventListener("click", stop, true);
+  window.setTimeout(() => {
+    document.removeEventListener("pointerup", stop, true);
+    document.removeEventListener("click", stop, true);
+  }, 500);
+}
+
 /**
  * Guided practice vote, then a short tour of chips, Predict, and Rankings.
  * Mounted on the vote hub. Requests can arrive before this mounts (the
@@ -433,6 +448,9 @@ export function WelcomeTourHost() {
     const current = phaseRef.current;
     if (current.status !== "running" && current.status !== "seeking") return;
     endedRef.current = true;
+    // The rest of this press must not fall through to a card once the
+    // overlay and the vote blocker go away.
+    swallowTrailingPointer();
     const step = current.status === "running" ? (currentTourStep(current) ?? "practice_tap") : "practice_tap";
     const store = browserLocalStorage();
     if (store) writeTourSeen(store);
@@ -630,8 +648,8 @@ export function WelcomeTourHost() {
       event.preventDefault();
       skip();
     };
-    window.addEventListener("keydown", onKey);
-    return () => window.removeEventListener("keydown", onKey);
+    window.addEventListener("keydown", onKey, true);
+    return () => window.removeEventListener("keydown", onKey, true);
   }, [phase.status, skip]);
 
   const onPractice = useCallback((side: "a" | "b") => {
@@ -668,8 +686,8 @@ export function WelcomeTourHost() {
     setPhase(moved);
   }, [complete]);
 
-  const showRun = phase.status === "running" && step != null && measured?.step === step;
-  if (!showRun || typeof document === "undefined") return null;
+  const showChrome = phase.status === "running" && step != null;
+  if (!showChrome || typeof document === "undefined") return null;
 
   const running = phase.status === "running" ? phase : null;
   const split = running?.split ?? null;
@@ -819,7 +837,7 @@ function TourOverlay({
       data-native={native ? "true" : "false"}
     >
       <div
-        className="absolute inset-0"
+        className="absolute inset-0 z-0"
         onPointerUp={(event) => {
           if (!practice || !rect) return;
           const x = event.clientX;
@@ -901,7 +919,7 @@ function TourOverlay({
         data-testid="welcome-tour-bubble"
         data-tour-allow-scroll=""
         data-side={placement.side}
-        className="fixed z-[90] flex max-h-[calc(100dvh-var(--safe-area-inset-top,0px)-var(--safe-area-inset-bottom,0px)-1rem)] w-[304px] max-w-[calc(100vw-var(--safe-area-inset-left,0px)-var(--safe-area-inset-right,0px)-16px)] flex-col overflow-hidden rounded-2xl border border-cyan-500/35 bg-popover p-3.5 text-popover-foreground shadow-xl outline-none transition-[height] duration-200 ease-out motion-reduce:transition-none md:w-[320px] dark:border-cyan-400/30"
+        className="pointer-events-auto fixed z-[90] flex max-h-[calc(100dvh-var(--safe-area-inset-top,0px)-var(--safe-area-inset-bottom,0px)-1rem)] w-[304px] max-w-[calc(100vw-var(--safe-area-inset-left,0px)-var(--safe-area-inset-right,0px)-16px)] flex-col overflow-visible rounded-2xl border border-cyan-500/35 bg-popover p-3.5 text-popover-foreground shadow-xl outline-none md:w-[320px] dark:border-cyan-400/30"
         style={{
           top: `max(${placement.top}px, calc(var(--safe-area-inset-top, 0px) + 8px))`,
           left: `max(${placement.left}px, calc(var(--safe-area-inset-left, 0px) + 8px))`,
@@ -940,9 +958,19 @@ function TourOverlay({
         <div className="mt-3 flex h-11 shrink-0 items-center justify-between gap-3" data-testid="welcome-tour-actions">
           <button
             type="button"
-            onClick={onSkip}
+            onPointerDown={(event) => {
+              event.preventDefault();
+              event.stopPropagation();
+              onSkip();
+            }}
+            onClick={(event) => {
+              event.preventDefault();
+              event.stopPropagation();
+              onSkip();
+            }}
             data-testid="welcome-tour-skip"
-            className="inline-flex h-11 min-w-[5.5rem] items-center justify-center rounded-md border border-border bg-background px-3 text-sm font-semibold text-foreground hover:bg-muted focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
+            data-welcome-tour-skip=""
+            className="pointer-events-auto relative z-[91] inline-flex h-11 min-w-[5.5rem] items-center justify-center rounded-md border border-border bg-background px-3 text-sm font-semibold text-foreground hover:bg-muted focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
           >
             Skip
           </button>
