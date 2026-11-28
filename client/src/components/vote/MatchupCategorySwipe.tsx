@@ -25,6 +25,7 @@ import {
   primaryCanonicalId,
   reconcileSwipeQueueIndex,
   stepSwipeQueueIndex,
+  swipeTipPhase,
   type MatchupQueueOptions,
   type SwipeTrialMatchup,
   type SwipeTrialStorage,
@@ -47,6 +48,18 @@ let slotMemoryFilter = "";
 let discoveryPeekClaim: string | null = null;
 let discoveryPeekDone = false;
 let nudgeShownLogged = false;
+/** A swipe already happened this page load. The hint must not appear afterwards. */
+let swipeTipBlocked = false;
+const SWIPE_TIP_BLOCK_EVENT = "voxdex-swipe-tip-block";
+
+function blockSwipeTip(): void {
+  if (swipeTipBlocked) return;
+  swipeTipBlocked = true;
+  markSwipeTrialNudgeSeen(browserStorage());
+  if (typeof window !== "undefined") {
+    window.dispatchEvent(new Event(SWIPE_TIP_BLOCK_EVENT));
+  }
+}
 
 function slotMemoryKey(kind: string, anchorId: string): string {
   return `${kind}:${anchorId}`;
@@ -256,6 +269,7 @@ export function MatchupCategorySwipe<T extends SwipeTrialMatchup>({
     const fromIndex = indexRef.current;
     const step = stepSwipeQueueIndex(fromIndex, source.length, "left");
     if (step.type !== "page") return;
+    blockSwipeTip();
     logCommitted("left", fromIndex, step.index);
     settleOn(step.index, source);
   }, [logCommitted, settleOn]);
@@ -265,6 +279,7 @@ export function MatchupCategorySwipe<T extends SwipeTrialMatchup>({
     const fromIndex = indexRef.current;
     const step = stepSwipeQueueIndex(fromIndex, source.length, "right");
     if (step.type !== "page") return;
+    blockSwipeTip();
     logCommitted("right", fromIndex, step.index);
     settleOn(step.index, source);
   }, [logCommitted, settleOn]);
@@ -282,6 +297,7 @@ export function MatchupCategorySwipe<T extends SwipeTrialMatchup>({
 
   const onHorizontalIntent = useCallback(
     (direction: SwipeDirection) => {
+      blockSwipeTip();
       if (tipOpenRef.current) dismissTipRef.current("swipe");
       logFunnelEvent(
         "swipe_trial_swipe_started",
@@ -316,6 +332,7 @@ export function MatchupCategorySwipe<T extends SwipeTrialMatchup>({
 
   useLayoutEffect(() => {
     const page = pageRef.current;
+    if (page) page.inert = false;
     if (!page || !paging) return;
     const apply = () => {
       const next = page.offsetHeight;
@@ -332,28 +349,24 @@ export function MatchupCategorySwipe<T extends SwipeTrialMatchup>({
     if (!node || !paging) return;
     const observer = new IntersectionObserver(
       ([entry]) => {
-        setInView(Boolean(entry?.isIntersecting && entry.intersectionRatio >= 0.45));
+        setInView(Boolean(entry?.isIntersecting));
       },
-      { threshold: [0, 0.45, 1] },
+      { threshold: [0, 0.15, 0.45] },
     );
     observer.observe(node);
     return () => observer.disconnect();
   }, [paging]);
 
   useEffect(() => {
-    if (!paging || !inView || !hasNext) return;
+    if (!paging || !inView || !hasNext || discoveryPeekDone) return;
     const id = displayedId;
     if (peekedFor.current.has(id)) return;
-    const afterSwipe = justSwipedRef.current;
-    if (!afterSwipe) {
-      if (discoveryPeekDone) return;
-      if (discoveryPeekClaim && discoveryPeekClaim !== slotKey) return;
-      discoveryPeekClaim = slotKey;
-    }
+    if (discoveryPeekClaim && discoveryPeekClaim !== slotKey) return;
+    discoveryPeekClaim = slotKey;
     const timer = window.setTimeout(() => {
-      if (draggingRef.current) return;
+      if (draggingRef.current || discoveryPeekDone) return;
       peekedFor.current.add(id);
-      if (!afterSwipe) discoveryPeekDone = true;
+      discoveryPeekDone = true;
       justSwipedRef.current = false;
       swipeRef.current?.peekNext();
     }, PEEK_DELAY_MS);
@@ -364,14 +377,59 @@ export function MatchupCategorySwipe<T extends SwipeTrialMatchup>({
   }, [displayedId, hasNext, inView, paging, slotKey]);
 
   useEffect(() => {
-    if (!offerNudge || !paging || !inView || tipOpen) return;
-    if (hasSeenSwipeTrialNudge(browserStorage())) return;
-    const timer = window.setTimeout(() => {
-      if (hasSeenSwipeTrialNudge(browserStorage())) return;
-      setTipOpen(true);
-    }, PEEK_DELAY_MS);
-    return () => window.clearTimeout(timer);
-  }, [inView, offerNudge, paging, tipOpen]);
+    if (tipOpen) return;
+    const openedAt = performance.now();
+    let sawVsTip = false;
+    let timer = 0;
+    const vsTipBlocking = () => {
+      const frame = frameRef.current;
+      const labelVisible = Boolean(frame?.querySelector("[data-vs-hesitation]"));
+      if (labelVisible) sawVsTip = true;
+      const hasVsButton = Boolean(frame?.querySelector("[data-testid^='button-vote-neutral']"));
+      const stillWaitingToLearn = hasVsButton && !sawVsTip && performance.now() - openedAt < 2300;
+      return labelVisible || stillWaitingToLearn;
+    };
+    const phase = () =>
+      swipeTipPhase({
+        offerNudge,
+        paging,
+        inView,
+        seen: hasSeenSwipeTrialNudge(browserStorage()),
+        swipeStarted: swipeTipBlocked,
+        tourActive,
+        vsTipVisible: vsTipBlocking(),
+      });
+    if (phase() === "skip") return;
+    const schedule = () => {
+      window.clearTimeout(timer);
+      if (phase() !== "show") return;
+      timer = window.setTimeout(() => {
+        if (phase() !== "show") return;
+        setTipOpen(true);
+      }, PEEK_DELAY_MS);
+    };
+    schedule();
+    const frame = frameRef.current;
+    const observer = frame ? new MutationObserver(schedule) : null;
+    observer?.observe(frame as HTMLElement, {
+      subtree: true,
+      childList: true,
+      attributes: true,
+      attributeFilter: ["data-vs-hesitation"],
+    });
+    const learnTimer = window.setTimeout(schedule, 2300);
+    const onBlock = () => {
+      window.clearTimeout(timer);
+      setTipOpen(false);
+    };
+    window.addEventListener(SWIPE_TIP_BLOCK_EVENT, onBlock);
+    return () => {
+      window.clearTimeout(timer);
+      window.clearTimeout(learnTimer);
+      observer?.disconnect();
+      window.removeEventListener(SWIPE_TIP_BLOCK_EVENT, onBlock);
+    };
+  }, [inView, offerNudge, paging, tipOpen, tourActive]);
 
   const dismissTip = useCallback(
     (reason: "dismissed" | "timeout" | "swipe") => {
@@ -421,7 +479,7 @@ export function MatchupCategorySwipe<T extends SwipeTrialMatchup>({
   };
 
   const card = (
-    <div ref={pageRef} className="min-w-0">
+    <div key={shown.id} ref={pageRef} className="min-w-0">
       {renderItem(shown, { priority: true })}
     </div>
   );
@@ -470,21 +528,23 @@ export function MatchupCategorySwipe<T extends SwipeTrialMatchup>({
           <div className="relative w-full">
             {previous ? (
               <div
+                key={previous.id}
                 ref={markInert}
                 className="pointer-events-none absolute top-0 right-full w-full"
                 aria-hidden
               >
-                {renderItem(previous, { priority: false })}
+                {renderItem(previous, { priority: true })}
               </div>
             ) : null}
             {card}
             {next ? (
               <div
+                key={next.id}
                 ref={markInert}
                 className="pointer-events-none absolute top-0 left-full w-full"
                 aria-hidden
               >
-                {renderItem(next, { priority: false })}
+                {renderItem(next, { priority: true })}
               </div>
             ) : null}
           </div>
@@ -497,7 +557,7 @@ export function MatchupCategorySwipe<T extends SwipeTrialMatchup>({
             role="status"
             data-swipe-trial-nudge=""
             data-testid="swipe-trial-nudge"
-            className="pointer-events-none absolute inset-x-3 bottom-3 z-20 rounded-xl border border-border bg-popover/95 px-3 py-2.5 text-left shadow-lg backdrop-blur-md"
+            className="pointer-events-none absolute inset-x-3 top-3 z-30 rounded-xl border border-border bg-popover/95 px-3 py-2.5 text-left shadow-lg backdrop-blur-md"
           >
             <p className="flex items-center gap-1.5 text-[13px] font-medium leading-snug text-popover-foreground">
               <ArrowLeftRight className="h-3.5 w-3.5 shrink-0 text-cyan-600 dark:text-cyan-400" aria-hidden />

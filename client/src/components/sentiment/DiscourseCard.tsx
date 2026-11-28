@@ -26,6 +26,8 @@ import {
 import { sentimentPollVoteKey } from "@shared/lib/sentiment-poll-vote-target";
 import { toastUnhandledSentimentVoteError } from "@/lib/sentimentVoteFailure";
 import { blockSwipeVoteClick } from "@/components/vote/swipeGesture";
+import { useResolvedCardVote } from "@/lib/cardVoteSync";
+import { useWarmImage } from "@/lib/warmImage";
 
 type SentimentChoice = "agree" | "neutral" | "disagree";
 
@@ -126,7 +128,10 @@ export function DiscourseCard({
   /** Set by the mixed feed so off-screen cards stay lazy. */
   imageLoading?: "eager" | "lazy";
 }) {
-  const [voted, setVoted] = useState<'agree' | 'neutral' | 'disagree' | null>(topic.userVote || null);
+  const [voted, setVoted] = useResolvedCardVote<'agree' | 'neutral' | 'disagree' | null>(
+    String(topic.id),
+    topic.userVote ?? null,
+  );
   const [expandedImage, setExpandedImage] = useState<string | null>(null);
   const [discussionOpen, setDiscussionOpen] = useState(false);
   // Blank slugs still have an id. Comments and the detail page resolve either key.
@@ -150,18 +155,20 @@ export function DiscourseCard({
         }
       : null;
 
-  useEffect(() => {
-    setVoted(topic.userVote ?? null);
-  }, [topic.userVote]);
-
   const imgSources = [topic.personAvatar, topic.imageUrl].filter(Boolean) as string[];
   const [imgIdx, setImgIdx] = useState(0);
+  const [imgFor, setImgFor] = useState(String(topic.id));
+  if (imgFor !== String(topic.id)) {
+    setImgFor(String(topic.id));
+    setImgIdx(0);
+  }
 
   useEffect(() => {
     setImgIdx(0);
   }, [topic.id, topic.imageUrl, topic.personAvatar]);
 
-  const currentImgSrc = imgSources[imgIdx] ?? null;
+  const currentImgSrc = (imgFor === String(topic.id) ? imgSources[imgIdx] : imgSources[0]) ?? null;
+  useWarmImage(currentImgSrc, imageLoading === "eager");
 
   const handleImgError = () => {
     if (imgIdx + 1 < imgSources.length) {

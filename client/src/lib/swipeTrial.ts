@@ -80,6 +80,33 @@ export function readSwipeTrialOverride(
   }
 }
 
+export interface SwipeTipInput {
+  /** This slot is the first card in the feed that can actually page. */
+  offerNudge: boolean;
+  paging: boolean;
+  inView: boolean;
+  /** Persisted across kinds. One tip for the whole feed. */
+  seen: boolean;
+  /** A horizontal swipe already started. Do not show the tip afterwards. */
+  swipeStarted: boolean;
+  tourActive: boolean;
+  /** Head-to-head "Can't decide? Tap VS" is on screen. Wait, then show. */
+  vsTipVisible: boolean;
+}
+
+/**
+ * The once-only swipe hint. It is not touch-only: mouse and pointer use the
+ * same decision. A visible VS tip waits; it does not cancel the hint.
+ * The welcome tour, a stored seen flag, or a swipe that already happened skips it.
+ */
+export function swipeTipPhase(input: SwipeTipInput): "show" | "wait" | "skip" {
+  if (input.tourActive || !input.offerNudge || !input.paging || input.seen || input.swipeStarted) {
+    return "skip";
+  }
+  if (!input.inView || input.vsTipVisible) return "wait";
+  return "show";
+}
+
 export function hasSeenSwipeTrialNudge(storage: SwipeTrialStorage | null | undefined): boolean {
   try {
     return storage?.getItem(SWIPE_TRIAL_NUDGE_SEEN_KEY) === "1";

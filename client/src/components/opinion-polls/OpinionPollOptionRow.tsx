@@ -2,6 +2,7 @@ import { useCallback, useRef, type MouseEvent, type PointerEvent } from "react";
 import { CheckCircle2, Maximize2 } from "lucide-react";
 import { getDisplayImageUrl } from "@/lib/imageTransform";
 import { blockSwipeVoteClick } from "@/components/vote/swipeGesture";
+import { useWarmImage } from "@/lib/warmImage";
 import { cn } from "@/lib/utils";
 
 export type OpinionPollOptionRowOption = {
@@ -133,6 +134,10 @@ export function OpinionPollOptionRow({
 }) {
   const { pointerProps, guardClick } = useTapClickGuard();
   const opensGallery = imageInteraction === "gallery";
+  useWarmImage(
+    option.imageUrl ? getDisplayImageUrl(option.imageUrl, { width: 200 }) : null,
+    imageLoading === "eager",
+  );
   const imageColumn = option.imageUrl ? (
     <button
       type="button"

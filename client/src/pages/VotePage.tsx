@@ -4115,7 +4115,7 @@ export default function VotePage() {
                     filterKey={swipeTrialFilterKey}
                     restrictToPrimaryId={swipeTrialPrimaryId}
                     excludeIds={swipeTrialNearby.get(`${kind}:${anchorId}`) ?? null}
-                    renderItem={(item, opts) => render(item.source, opts.priority ? imagePriority : false)}
+                    renderItem={(item, opts) => render(item.source, opts.priority || imagePriority)}
                   />
                 );
               };

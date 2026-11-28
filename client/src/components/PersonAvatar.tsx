@@ -4,6 +4,7 @@ import { useResolvedImage, ImageContext } from "@/lib/imageResolver";
 import { getDisplayImageUrl } from "@/lib/imageTransform";
 import type { LeaderboardAvatarPriority } from "@/lib/leaderboardImageLoading";
 import { PROFILE_HERO_IMAGE_WIDTH } from "@/lib/leaderboardImageLoading";
+import { useWarmImage } from "@/lib/warmImage";
 
 /** Full-screen lightbox / expanded view request a large variant for sharpness. */
 const EXPAND_WIDTH = 1280;
@@ -70,6 +71,7 @@ export function PersonAvatar({ name, avatar, imageSlug, imageContext = "tile", i
   const displaySrc = rawDisplaySrc
     ? getDisplayImageUrl(rawDisplaySrc, { width: displayWidth })
     : null;
+  useWarmImage(displaySrc, imagePriority !== "lazy");
   const loading = imagePriority === "lazy" ? "lazy" : "eager";
   const fetchPriority = imagePriority === "high" ? "high" : imagePriority === "low" ? "low" : "auto";
 

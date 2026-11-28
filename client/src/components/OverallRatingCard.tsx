@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState } from "react";
+import { useEffect, useState } from "react";
 import { Card } from "@/components/ui/card";
 import { Button } from "@/components/ui/button";
 import { PersonAvatar } from "@/components/PersonAvatar";
@@ -30,6 +30,7 @@ import {
 } from "@/lib/overallRatingDistribution";
 import { CrowdLine } from "@/components/vote/CrowdLine";
 import { blockSwipeVoteClick } from "@/components/vote/swipeGesture";
+import { useResolvedCardVote } from "@/lib/cardVoteSync";
 import { ratingCrowdLine } from "@/lib/crowdLine";
 
 const ZONE_LABELS = ["Hate", "Dislike", "Neutral", "Like", "Love"] as const;
@@ -104,40 +105,29 @@ export function OverallRatingCard({
   feedLayout = false,
   imagePriority = "lazy",
 }: OverallRatingCardProps) {
-  const [submittedRating, setSubmittedRating] = useState<number | null>(() =>
-    readSavedRating(person.id, person.userApprovalRating ?? null),
-  );
+  const savedRating = readSavedRating(person.id, person.userApprovalRating ?? null);
+  const [submittedRating, setSubmittedRating] = useResolvedCardVote<number | null>(person.id, savedRating);
+  const [seenSavedRating, setSeenSavedRating] = useState(savedRating);
+  if (seenSavedRating !== savedRating) {
+    setSeenSavedRating(savedRating);
+  }
   const [discussionOpen, setDiscussionOpen] = useState(false);
-  const [selectedRating, setSelectedRating] = useState<number | null>(null);
-  const [isChanging, setIsChanging] = useState(false);
+  const [ratingUi, setRatingUi] = useState({ id: person.id, selected: null as number | null, changing: false });
+  if (ratingUi.id !== person.id || (seenSavedRating !== savedRating && ratingUi.changing)) {
+    setRatingUi({ id: person.id, selected: ratingUi.id === person.id ? ratingUi.selected : null, changing: false });
+  }
+  const selectedRating = ratingUi.id === person.id ? ratingUi.selected : null;
+  const isChanging = ratingUi.id === person.id ? ratingUi.changing : false;
+  const setSelectedRating = (selected: number | null) => {
+    setRatingUi((ui) => ({ ...ui, id: person.id, selected }));
+  };
+  const setIsChanging = (changing: boolean) => {
+    setRatingUi((ui) => ({ ...ui, id: person.id, changing }));
+  };
   const queryClient = useQueryClient();
   const [, setLocation] = useLocation();
   const { user } = useAuth();
   const budget = useAnonBudget();
-
-  // Mirror server state across card instances (grid / snap / overlay / profile
-  // widget): when a refetch delivers a new userApprovalRating, adopt it. Only
-  // reacts to prop *changes* so the local "Change" flow isn't clobbered on
-  // unrelated re-renders.
-  const prevUserRatingRef = useRef<number | null>(person.userApprovalRating ?? null);
-  useEffect(() => {
-    const incoming = person.userApprovalRating ?? null;
-    if (prevUserRatingRef.current !== incoming) {
-      prevUserRatingRef.current = incoming;
-      setSubmittedRating(incoming);
-      setIsChanging(false);
-    }
-  }, [person.userApprovalRating]);
-
-  // Anon (and pre-refetch) fallback: the profile widget persists the last
-  // submitted rating in localStorage under this same key. First paint already
-  // reads it via useState; this covers person/user identity changes.
-  // A missing key must clear the card — account switches wipe that storage
-  // so a new login does not keep the previous viewer's rating.
-  useEffect(() => {
-    if (person.userApprovalRating != null) return;
-    setSubmittedRating(readSavedRating(person.id, null));
-  }, [person.id, user?.id, person.userApprovalRating]);
 
   // Same-page sync with the profile widget / other card instances.
   useEffect(() => {

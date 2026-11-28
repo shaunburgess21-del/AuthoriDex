@@ -6,6 +6,7 @@ import {
 } from "@/lib/imageTransform";
 import { useMatchupImageCandidates } from "@/lib/imageResolver";
 import { imageRevealStatus } from "@/lib/imageReveal";
+import { warmDecodedImage } from "@/lib/warmImage";
 
 export interface CardImageProps {
   src: string;
@@ -61,6 +62,7 @@ export function CardImage({
   };
 
   useLayoutEffect(() => {
+    if (priority && displaySrc) warmDecodedImage(displaySrc);
     const status = imageRevealStatus(imgRef.current);
     if (status === "loaded") {
       setLoaded(true);
@@ -71,7 +73,7 @@ export function CardImage({
       return;
     }
     setLoaded(false);
-  }, [activeSrc, displaySrc, onError]);
+  }, [activeSrc, displaySrc, onError, priority]);
 
   if (!activeSrc || !displaySrc || exhausted) {
     const initials = (emptyLabel ?? "")

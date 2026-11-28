@@ -15,6 +15,7 @@ import {
   readSwipeTrialOverride,
   reconcileSwipeQueueIndex,
   stepSwipeQueueIndex,
+  swipeTipPhase,
   type CategoryIdResolver,
   type SwipeTrialMatchup,
   type SwipeTrialStorage,
@@ -309,6 +310,36 @@ test("the phone All feed pages every vote kind, and later sections do not", () =
   assert.equal(vote.slice(mixedEnd).includes("pageInSlot("), false);
   assert.equal(vote.slice(0, mixedStart).includes("<MatchupCategorySwipe"), false);
   assert.equal(vote.slice(mixedEnd).includes("<MatchupCategorySwipe"), false);
+});
+
+test("each paged card is keyed by its own id so the neighbour is not the previous instance", () => {
+  const pager = readFileSync(new URL("../client/src/components/vote/MatchupCategorySwipe.tsx", import.meta.url), "utf8");
+  assert.match(pager, /key=\{shown\.id\}/);
+  assert.match(pager, /key=\{previous\.id\}/);
+  assert.match(pager, /key=\{next\.id\}/);
+  assert.match(pager, /renderItem\(previous, \{ priority: true \}\)/);
+  assert.match(pager, /renderItem\(next, \{ priority: true \}\)/);
+});
+
+test("the swipe hint shows once for mouse or touch, waits out the VS tip, and stays off after a swipe or the tour", () => {
+  const ready = {
+    offerNudge: true,
+    paging: true,
+    inView: true,
+    seen: false,
+    swipeStarted: false,
+    tourActive: false,
+    vsTipVisible: false,
+  };
+  assert.equal(swipeTipPhase(ready), "show");
+  assert.equal(swipeTipPhase({ ...ready, vsTipVisible: true }), "wait");
+  assert.equal(swipeTipPhase({ ...ready, inView: false }), "wait");
+  assert.equal(swipeTipPhase({ ...ready, seen: true }), "skip");
+  assert.equal(swipeTipPhase({ ...ready, swipeStarted: true }), "skip");
+  assert.equal(swipeTipPhase({ ...ready, swipeStarted: true, vsTipVisible: true }), "skip");
+  assert.equal(swipeTipPhase({ ...ready, tourActive: true }), "skip");
+  assert.equal(swipeTipPhase({ ...ready, offerNudge: false }), "skip");
+  assert.equal(swipeTipPhase({ ...ready, paging: false }), "skip");
 });
 
 test("a queue of one does not page, and a queue of two rubber-bands at both ends", () => {

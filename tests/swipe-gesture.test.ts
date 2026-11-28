@@ -238,7 +238,7 @@ test("vote controls carry the post-swipe guard and expanded opinion lists stay s
   assert.match(sentiment, /blockSwipeVoteClick/);
   assert.match(opinionRow, /data-swipe-vote=""/);
   assert.match(opinionRow, /data-swipe-click-exempt="change"/);
-  assert.equal(opinionCard.match(/data-swipe-scroll=\{feedLayout && feedExpanded \? "" : undefined\}/g)?.length, 2);
+  assert.equal(opinionCard.match(/data-swipe-scroll=\{feedLayout && listExpanded \? "" : undefined\}/g)?.length, 2);
   assert.match(rating, /data-swipe-vote=""/);
   assert.match(rating, /data-swipe-click-exempt="change"/);
   assert.match(rating, /button-submit-rating/);
