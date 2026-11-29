@@ -42,7 +42,10 @@ interface SwipeNavigatorProps {
    * leave this at 0. The mixed-feed trial passes the system-gesture inset.
    */
   edgeInsetPx?: number;
-  /** Let a mouse drag start. The preview override uses this; native stays coarse-only. */
+  /**
+   * Let a mouse drag start. The phone-width website sets this so a narrow
+   * browser can page; native stays coarse-only.
+   */
   allowFinePointer?: boolean;
   /** Commit-sized swipe that hits a disabled edge (rubber-band only). */
   onEdgeBounce?: (direction: SwipeDirection) => void;
@@ -108,8 +111,8 @@ function visualViewportOffsetLeft(): number {
  * `pointer: coarse` is the standard CSS feature query for primary touch
  * input — it's true on phones and tablets, false on desktops/laptops
  * (even hybrid laptops with a touchscreen typically report `pointer:
- * fine` because the mouse is the primary pointer). The mixed-feed trial
- * sets `allowFinePointer` so a narrow browser preview can drag with a mouse.
+ * fine` because the mouse is the primary pointer). The phone-width All
+ * feed sets `allowFinePointer` so a narrow browser can drag with a mouse.
  *
  * Why drag-direction-locked: a vertical scroll through long card content
  * shouldn't trigger horizontal nav. framer-motion's `dragDirectionLock`
@@ -291,6 +294,8 @@ const PagingSwipeSurface = forwardRef<SwipeNavigatorHandle, SwipeNavigatorProps>
     const activeRef = useRef(false);
     const trackRef = useRef<PagingTrack | null>(null);
     const detachRef = useRef<(() => void) | null>(null);
+    const gestureChangeRef = useRef(onGestureActiveChange);
+    gestureChangeRef.current = onGestureActiveChange;
 
     const setActive = (active: boolean) => {
       if (activeRef.current === active) return;
@@ -344,9 +349,17 @@ const PagingSwipeSurface = forwardRef<SwipeNavigatorHandle, SwipeNavigatorProps>
     const runAnimation = (target: number, onDone?: () => void) => {
       const gen = ++generation.current;
       animRef.current?.stop();
-      const reduced = prefersReducedMotion();
+      animRef.current = null;
+      // A duration-0 tween can settle a fraction of a pixel off zero.
+      // Under reduced motion that leftover translate is the thin strip of
+      // the neighbour at the right edge. Snap to rest, then swap the card.
+      if (prefersReducedMotion()) {
+        x.set(0);
+        onDone?.();
+        return;
+      }
       const controls = animate(x, target, {
-        duration: reduced ? 0 : 0.32,
+        duration: 0.32,
         ease: PAGE_EASE,
       });
       animRef.current = controls;
@@ -358,6 +371,23 @@ const PagingSwipeSurface = forwardRef<SwipeNavigatorHandle, SwipeNavigatorProps>
         /* stopped */
       });
     };
+
+    // Resize across 768px unmounts the pager mid-gesture. Drop the drag,
+    // the animation, and the resting translate so nothing stays stuck.
+    useEffect(() => {
+      return () => {
+        generation.current += 1;
+        animRef.current?.stop();
+        animRef.current = null;
+        detachRef.current?.();
+        trackRef.current = null;
+        if (activeRef.current) {
+          activeRef.current = false;
+          gestureChangeRef.current?.(false);
+        }
+        x.set(0);
+      };
+    }, [x]);
 
     useImperativeHandle(
       ref,

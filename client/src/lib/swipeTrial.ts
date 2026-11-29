@@ -8,9 +8,11 @@
  * sentiment, opinion, or rating — and that card's displayed primary
  * category. This module does not fetch or vote.
  *
- * Web and the installed PWA stay on the normal feed. Native shells opt in
- * through the gate. A browser preview opts in only when
- * `voxdex_swipe_trial=1` is set, including via `?swipeTrial=1`.
+ * Mobile web, the installed PWA, and native shells all use the pager on
+ * the All mixed feed below 768px. At 768px and up the section grid stays
+ * put. Snap view, overlays, the welcome tour, and an open discussion
+ * still leave gestures off. `?swipeTrial=1` remains a harmless alias;
+ * nothing requires it.
  */
 
 export const SWIPE_TRIAL_STORAGE_KEY = "voxdex_swipe_trial";
@@ -124,12 +126,15 @@ export function markSwipeTrialNudgeSeen(storage: SwipeTrialStorage | null | unde
 }
 
 /**
- * Native app, or an explicit preview override, on the All mixed feed with
- * no snap view or overlay covering it. Web and PWA without the flag stay off.
+ * All mixed feed below 768px, with no snap view or overlay covering it.
+ * Mobile web, the installed PWA, and a native shell share this. The
+ * preview override is not required: `?swipeTrial=1` does not open a
+ * desktop grid, and `?swipeTrial=0` does not close the phone feed.
+ * `native` and `override` stay on the input for telemetry callers.
  */
 export function isSwipeTrialGateOpen(input: SwipeTrialGateInput): boolean {
   if (!input.allSelected || !input.mixedFeed || input.snapOrOverlayOpen) return false;
-  return input.native || input.override;
+  return true;
 }
 
 /** Canonical id of a card's primary category, or null when it has none. */
@@ -171,8 +176,13 @@ export function categoryFilterPrimaryId(
   return primaryCanonicalId(filter, resolveCanonicalId);
 }
 
-/** Feed entries on either side of a slot whose same-kind cards must not be paged in. */
-export const SWIPE_NEARBY_FEED_RADIUS = 8;
+/**
+ * Same-kind cards within this many feed entries cannot be paged into the
+ * slot. It covers the mounted All window (12 cards) so a sentiment card
+ * cannot also sit in a non-adjacent slot that is on screen. Cards further
+ * away can still be swiped to; their own slot is not mounted beside this one.
+ */
+export const SWIPE_NEARBY_FEED_RADIUS = 12;
 
 export interface MatchupQueueOptions {
   /**
@@ -338,4 +348,59 @@ export function stepSwipeQueueIndex(
   const next = index + (direction === "left" ? 1 : -1);
   if (next < 0 || next >= length) return { type: "edge" };
   return { type: "page", index: next };
+}
+
+/**
+ * Which card a feed slot is showing. Lives for the page session, outside
+ * React, so a windowed unmount does not snap the slot back to its anchor.
+ * A category, search, or eye-filter change drops it. The anchor itself is
+ * not stored: mounting the default card must not evict a real swipe.
+ */
+const swipeSlotMemory = new Map<string, string>();
+let swipeSlotMemoryFilter = "";
+const SWIPE_SLOT_MEMORY_LIMIT = 400;
+
+export function swipeSlotMemoryKey(kind: string, anchorId: string): string {
+  return `${kind}:${anchorId}`;
+}
+
+export function syncSwipeSlotMemoryFilter(filterKey: string): void {
+  if (swipeSlotMemoryFilter === filterKey) return;
+  swipeSlotMemory.clear();
+  swipeSlotMemoryFilter = filterKey;
+}
+
+export function rememberSwipeSlot(kind: string, anchorId: string, cardId: string): void {
+  const key = swipeSlotMemoryKey(kind, anchorId);
+  if (!anchorId || !cardId || cardId === anchorId) {
+    swipeSlotMemory.delete(key);
+    return;
+  }
+  if (swipeSlotMemory.has(key)) swipeSlotMemory.delete(key);
+  swipeSlotMemory.set(key, cardId);
+  while (swipeSlotMemory.size > SWIPE_SLOT_MEMORY_LIMIT) {
+    const oldest = swipeSlotMemory.keys().next().value;
+    if (oldest == null) break;
+    swipeSlotMemory.delete(oldest);
+  }
+}
+
+export function readSwipeSlot(kind: string, anchorId: string): string | null {
+  if (!anchorId) return null;
+  return swipeSlotMemory.get(swipeSlotMemoryKey(kind, anchorId)) ?? null;
+}
+
+/** Index to show when a slot mounts again. Falls back to the feed anchor. */
+export function swipeSlotStartIndex(
+  kind: string,
+  ids: readonly string[],
+  anchorId: string,
+): number {
+  const remembered = readSwipeSlot(kind, anchorId);
+  if (remembered) {
+    const found = ids.indexOf(remembered);
+    if (found >= 0) return found;
+  }
+  const anchor = ids.indexOf(anchorId);
+  return anchor >= 0 ? anchor : 0;
 }

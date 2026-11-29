@@ -16,6 +16,7 @@ import {
   VOTE_FEED_CUE_LABELS,
   VOTE_SECTION_CUE_LABELS,
   applyVoteFeedFilters,
+  dedupeVoteFeedEntries,
   distributeRatingTail,
   feedItemFillsRow,
   feedSpacerRows,
@@ -70,6 +71,20 @@ describe("interleaveVoteFeed", () => {
     assert.deepEqual(
       feed.map((entry) => entry.id),
       ["m1", "s1", "o1", "r1", "m2", "s2", "o2", "r2"],
+    );
+  });
+
+  it("keeps one sentiment slot when the same id is listed twice", () => {
+    const feed = dedupeVoteFeedEntries([
+      { kind: "sentiment" as const, id: "s1" },
+      { kind: "matchup" as const, id: "m1" },
+      { kind: "sentiment" as const, id: "s1" },
+      { kind: "opinion" as const, id: "o1" },
+      { kind: "sentiment" as const, id: "s2" },
+    ]);
+    assert.deepEqual(
+      feed.map((entry) => `${entry.kind}:${entry.id}`),
+      ["sentiment:s1", "matchup:m1", "opinion:o1", "sentiment:s2"],
     );
   });
 

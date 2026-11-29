@@ -1,9 +1,66 @@
 import test from "node:test";
 import assert from "node:assert/strict";
+import { readFileSync } from "node:fs";
 import { imageRevealStatus } from "../client/src/lib/imageReveal";
 import { leaderboardAvatarPriority, LEADERBOARD_AVATAR_IMAGE_WIDTH } from "../client/src/lib/leaderboardImageLoading";
 import { withPostedVoice } from "../client/src/components/voices/seedPostedVoice";
 import type { VoicesFeedItem } from "../client/src/components/voices/types";
+import {
+  isImageDecoded,
+  markImageDecoded,
+  subscribeImageDecoded,
+  warmDecodedImage,
+} from "../client/src/lib/warmImage";
+
+test("a decoded photo is remembered so the next card can skip the dark placeholder", () => {
+  const src = "https://example.test/warm-photo.webp";
+  assert.equal(isImageDecoded(src), false);
+  let notices = 0;
+  const stop = subscribeImageDecoded(() => {
+    notices += 1;
+  });
+  markImageDecoded(src);
+  markImageDecoded(src);
+  assert.equal(isImageDecoded(src), true);
+  assert.equal(notices, 1);
+  stop();
+  assert.equal(isImageDecoded(null), false);
+  assert.equal(isImageDecoded(""), false);
+
+  const card = readFileSync(new URL("../client/src/components/ui/card-image.tsx", import.meta.url), "utf8");
+  assert.match(card, /isImageDecoded\(displaySrc\)/);
+  assert.match(card, /markImageDecoded\(displaySrc\)/);
+  assert.match(card, /decoded \? "sync" : "async"/);
+});
+
+test("warming an image records it once decode finishes", async () => {
+  const previous = globalThis.Image;
+  const src = "https://example.test/incoming-matchup.webp";
+  class FakeImage {
+    decoding = "";
+    fetchPriority = "";
+    naturalWidth = 0;
+    onload: (() => void) | null = null;
+    onerror: (() => void) | null = null;
+    decode(): Promise<void> {
+      return Promise.resolve();
+    }
+    set src(value: string) {
+      this.naturalWidth = value ? 32 : 0;
+      this.onload?.();
+    }
+  }
+  globalThis.Image = FakeImage as unknown as typeof Image;
+  try {
+    warmDecodedImage(src);
+    await Promise.resolve();
+    assert.equal(isImageDecoded(src), true);
+    warmDecodedImage(src);
+    assert.equal(isImageDecoded(src), true);
+  } finally {
+    globalThis.Image = previous;
+  }
+});
 
 test("cached images that already decoded count as loaded", () => {
   assert.equal(imageRevealStatus({ complete: true, naturalWidth: 280 }), "loaded");

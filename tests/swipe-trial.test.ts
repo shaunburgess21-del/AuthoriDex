@@ -3,6 +3,7 @@ import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 
 import {
+  SWIPE_NEARBY_FEED_RADIUS,
   SWIPE_TRIAL_STORAGE_KEY,
   buildSameCategoryMatchupQueue,
   categoryFilterPrimaryId,
@@ -12,14 +13,19 @@ import {
   matchupMatchesCanonicalCategory,
   nearbyFeedCardIds,
   nearbyFeedMatchupIds,
+  readSwipeSlot,
   readSwipeTrialOverride,
   reconcileSwipeQueueIndex,
+  rememberSwipeSlot,
   stepSwipeQueueIndex,
+  swipeSlotStartIndex,
   swipeTipPhase,
+  syncSwipeSlotMemoryFilter,
   type CategoryIdResolver,
   type SwipeTrialMatchup,
   type SwipeTrialStorage,
 } from "../client/src/lib/swipeTrial";
+import { VOTE_FEED_PAGE_SIZE, voteAllUsesMixedFeed } from "../client/src/lib/voteMixedFeed";
 
 function memoryStorage(initial: Record<string, string> = {}): SwipeTrialStorage & { snapshot(): Record<string, string> } {
   const data = { ...initial };
@@ -90,26 +96,43 @@ test("a storage failure leaves the trial off instead of throwing", () => {
   assert.equal(readSwipeTrialOverride(broken, "?swipeTrial=0"), false);
 });
 
-test("the gate opens only for a native shell or an explicit override on the All mixed feed", () => {
+test("the gate opens on the All mixed feed for web, PWA, and native, and stays shut otherwise", () => {
   const open = {
-    native: true,
+    native: false,
     override: false,
     allSelected: true,
     mixedFeed: true,
     snapOrOverlayOpen: false,
   };
   assert.equal(isSwipeTrialGateOpen(open), true);
-  assert.equal(isSwipeTrialGateOpen({ ...open, native: false, override: true }), true);
-  assert.equal(isSwipeTrialGateOpen({ ...open, native: false }), false);
+  assert.equal(isSwipeTrialGateOpen({ ...open, native: true }), true);
+  assert.equal(isSwipeTrialGateOpen({ ...open, override: true }), true);
   assert.equal(isSwipeTrialGateOpen({ ...open, allSelected: false }), false);
   assert.equal(isSwipeTrialGateOpen({ ...open, mixedFeed: false }), false);
   assert.equal(isSwipeTrialGateOpen({ ...open, snapOrOverlayOpen: true }), false);
+  assert.equal(isSwipeTrialGateOpen({ ...open, native: true, snapOrOverlayOpen: true }), false);
+  assert.equal(isSwipeTrialGateOpen({ ...open, override: true, mixedFeed: false }), false);
+});
+
+test("web under 768px with All is enabled without the swipeTrial param", () => {
+  const storage = memoryStorage();
+  assert.equal(readSwipeTrialOverride(storage, ""), false);
+  assert.equal(voteAllUsesMixedFeed(767), true);
+  assert.equal(voteAllUsesMixedFeed(768), false);
+  const web = {
+    native: false,
+    override: false,
+    allSelected: true,
+    snapOrOverlayOpen: false,
+  };
+  assert.equal(isSwipeTrialGateOpen({ ...web, mixedFeed: voteAllUsesMixedFeed(767) }), true);
+  assert.equal(isSwipeTrialGateOpen({ ...web, mixedFeed: voteAllUsesMixedFeed(768) }), false);
   assert.equal(
-    isSwipeTrialGateOpen({ ...open, native: false, override: true, snapOrOverlayOpen: true }),
+    isSwipeTrialGateOpen({ ...web, mixedFeed: voteAllUsesMixedFeed(767), allSelected: false }),
     false,
   );
   assert.equal(
-    isSwipeTrialGateOpen({ ...open, native: false, override: true, mixedFeed: false }),
+    isSwipeTrialGateOpen({ ...web, mixedFeed: voteAllUsesMixedFeed(767), snapOrOverlayOpen: true }),
     false,
   );
 });
@@ -310,15 +333,89 @@ test("the phone All feed pages every vote kind, and later sections do not", () =
   assert.equal(vote.slice(mixedEnd).includes("pageInSlot("), false);
   assert.equal(vote.slice(0, mixedStart).includes("<MatchupCategorySwipe"), false);
   assert.equal(vote.slice(mixedEnd).includes("<MatchupCategorySwipe"), false);
+  assert.match(vote, /snapScrollOpen/);
+  assert.match(vote, /const swipeTrialOn = swipeTrialSurface && !swipeTrialOverlayOpen/);
+  assert.match(vote, /gesturesEnabled=\{swipeTrialOn\}/);
+  const induction = vote.slice(vote.indexOf('id="vote-induction"'));
+  assert.match(induction, /<CardSection/);
+  assert.equal(induction.includes("pageInSlot("), false);
+  assert.equal(induction.includes("<MatchupCategorySwipe"), false);
+  const carousel = readFileSync(new URL("../client/src/components/MobileCardCarousel.tsx", import.meta.url), "utf8");
+  const snap = readFileSync(new URL("../client/src/components/snap-scroll/VoteSnapScrollView.tsx", import.meta.url), "utf8");
+  assert.equal(carousel.includes("SwipeNavigator"), false);
+  assert.equal(carousel.includes("MatchupCategorySwipe"), false);
+  assert.match(carousel, /WindowedDotIndicator/);
+  assert.equal(snap.includes("MatchupCategorySwipe"), false);
+  assert.equal(snap.includes("SwipeNavigator"), false);
+  assert.match(snap, /handleHPanTouchStart/);
+  assert.match(snap, /commitHorizontalSwipe/);
+});
+
+test("a paged card survives unmount, and mounting other anchors does not erase it", () => {
+  syncSwipeSlotMemoryFilter("session-memory");
+  rememberSwipeSlot("matchup", "first", "paged-card");
+  for (let i = 0; i < 120; i += 1) {
+    rememberSwipeSlot("sentiment", `slot-${i}`, `slot-${i}`);
+  }
+  assert.equal(readSwipeSlot("matchup", "first"), "paged-card");
+  assert.equal(swipeSlotStartIndex("matchup", ["first", "mid", "paged-card"], "first"), 2);
+  rememberSwipeSlot("matchup", "first", "first");
+  assert.equal(readSwipeSlot("matchup", "first"), null);
+  assert.equal(swipeSlotStartIndex("matchup", ["first", "paged-card"], "first"), 0);
+  rememberSwipeSlot("matchup", "first", "paged-card");
+  syncSwipeSlotMemoryFilter("session-memory-next");
+  assert.equal(readSwipeSlot("matchup", "first"), null);
+  syncSwipeSlotMemoryFilter("session-memory");
+});
+
+test("a sentiment card inside the mounted page cannot repeat in a non-adjacent slot", () => {
+  assert.ok(SWIPE_NEARBY_FEED_RADIUS >= VOTE_FEED_PAGE_SIZE);
+  // Three kinds, so sentiment sits every 3 entries. Distance 9 is on screen
+  // together with the anchor and used to slip past a radius of 8.
+  const kinds = ["matchup", "sentiment", "rating"] as const;
+  const feed = Array.from({ length: 20 }, (_, index) => {
+    const kind = kinds[index % kinds.length]!;
+    return { kind, id: `${kind}-${index}` };
+  });
+  const anchor = feed.find((entry) => entry.kind === "sentiment");
+  assert.ok(anchor);
+  const anchorIndex = feed.findIndex((entry) => entry.id === anchor.id);
+  const nearby = nearbyFeedCardIds(feed, "sentiment", anchor.id);
+  const sentiments = feed.filter((entry) => entry.kind === "sentiment" && entry.id !== anchor.id);
+  let farId = "";
+  for (const entry of sentiments) {
+    const distance = feed.findIndex((item) => item.id === entry.id) - anchorIndex;
+    if (distance <= VOTE_FEED_PAGE_SIZE) assert.equal(nearby.has(entry.id), true, entry.id);
+    else farId = entry.id;
+  }
+  assert.ok(farId);
+  assert.equal(nearby.has(farId), false);
+  const items = feed
+    .filter((entry) => entry.kind === "sentiment")
+    .map((entry) => card(entry.id, "music", [], "sentiment"));
+  const queue = buildSameCategoryMatchupQueue(items, anchor.id, resolve, {
+    kind: "sentiment",
+    excludeIds: nearby,
+  });
+  assert.equal(queue.some((item) => nearby.has(item.id)), false);
+  assert.equal(queue.some((item) => item.id === farId), true);
+  assert.equal(queue.filter((item) => item.id === anchor.id).length, 1);
 });
 
 test("each paged card is keyed by its own id so the neighbour is not the previous instance", () => {
   const pager = readFileSync(new URL("../client/src/components/vote/MatchupCategorySwipe.tsx", import.meta.url), "utf8");
+  const navigator = readFileSync(new URL("../client/src/components/vote/SwipeNavigator.tsx", import.meta.url), "utf8");
+  const vote = readFileSync(new URL("../client/src/pages/VotePage.tsx", import.meta.url), "utf8");
   assert.match(pager, /key=\{shown\.id\}/);
   assert.match(pager, /key=\{previous\.id\}/);
   assert.match(pager, /key=\{next\.id\}/);
   assert.match(pager, /renderItem\(previous, \{ priority: true \}\)/);
   assert.match(pager, /renderItem\(next, \{ priority: true \}\)/);
+  assert.match(pager, /right-\[calc\(100%\+1px\)\]/);
+  assert.match(pager, /left-\[calc\(100%\+1px\)\]/);
+  assert.match(navigator, /prefersReducedMotion\(\)/);
+  assert.match(navigator, /x\.set\(0\)/);
+  assert.match(vote, /allowFinePointer=\{!swipeTrialNative\}/);
 });
 
 test("the swipe hint shows once for mouse or touch, waits out the VS tip, and stays off after a swipe or the tour", () => {

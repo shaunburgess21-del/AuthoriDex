@@ -3,9 +3,10 @@ import { useSearch } from "wouter";
 import { readSwipeTrialOverride } from "@/lib/swipeTrial";
 
 /**
- * Preview switch for the mixed-feed swipe trial.
- * `?swipeTrial=1` turns it on and stores `voxdex_swipe_trial`; `=0` clears it.
- * With neither, the trial stays off on web and the installed PWA.
+ * Legacy preview alias for the mixed-feed pager.
+ * `?swipeTrial=1` stores `voxdex_swipe_trial` and `=0` clears it.
+ * The phone All feed no longer reads this: web and the installed PWA
+ * page below 768px without the param. Callers still pass it for telemetry.
  */
 export function useSwipeTrialOverride(): boolean {
   const search = useSearch();
