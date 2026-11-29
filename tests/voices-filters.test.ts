@@ -422,7 +422,11 @@ test("Favourites sits on the mode row and stays a personIds toggle", () => {
   const filterStart = bar.indexOf('data-testid="voices-filter-button"');
   const chipStart = bar.indexOf('data-testid="voices-favourites-chip"');
   assert.ok(rowStart >= 0 && chipStart > rowStart && chipStart < filterStart);
-  assert.match(bar.slice(rowStart, filterStart), /Favorites/);
+  const chip = bar.slice(chipStart, bar.indexOf("</button>", chipStart));
+  assert.match(chip, /Favorites/);
+  assert.doesNotMatch(chip, /Star/);
+  const modeTab = bar.slice(bar.indexOf("function modeTabClass"), bar.indexOf("interface VoicesFilterBarProps"));
+  assert.doesNotMatch(modeTab, /gap-1/);
   assert.doesNotMatch(bar, /My favourites/);
   assert.match(bar, /modeTabClass\(mode === item\.id\)/);
   assert.match(bar, /modeTabClass\(favouritesActive\)/);
