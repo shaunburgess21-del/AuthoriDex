@@ -412,7 +412,7 @@ export function OpinionPollCard({
           )
         )}
 
-        <div className={feedLayout ? "mt-auto flex min-h-0 flex-1 flex-col justify-end" : undefined}>
+        <div className={feedLayout ? "mt-auto flex min-h-0 flex-1 flex-col justify-end" : undefined} data-card-tour="vote">
         {!hasVoted ? (
           <div
             className={cn("space-y-1.5", feedLayout && listExpanded && "min-h-0 flex-1 overflow-y-auto md:max-h-full")}

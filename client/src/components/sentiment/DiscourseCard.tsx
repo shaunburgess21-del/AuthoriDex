@@ -295,7 +295,7 @@ export function DiscourseCard({
       )}
       
       {!voted ? (
-        <div className={`flex flex-col gap-3 mt-auto ${feedLayout ? "shrink-0" : ""}`}>
+        <div className={`flex flex-col gap-3 mt-auto ${feedLayout ? "shrink-0" : ""}`} data-card-tour="vote">
           <button
             onClick={(event) => {
               if (blockSwipeVoteClick(event)) return;
@@ -335,7 +335,7 @@ export function DiscourseCard({
         </div>
       ) : (
         <>
-        <div className="flex flex-col gap-5 md:gap-3 my-auto md:mt-auto">
+        <div className="flex flex-col gap-5 md:gap-3 my-auto md:mt-auto" data-card-tour="vote">
           {SENTIMENT_RESULT_ROWS.map((row) => (
             <SentimentChoiceResultRow
               key={row.choice}

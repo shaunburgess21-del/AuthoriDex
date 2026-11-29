@@ -262,7 +262,7 @@ export function VersusCard({
           </div>
 
           <div className={`relative ${feedLayout ? "flex min-h-0 flex-1 flex-col" : ""}`}>
-            <div className={`flex items-stretch gap-0 ${feedLayout ? "min-h-0 flex-1" : ""}`}>
+            <div className={`flex items-stretch gap-0 ${feedLayout ? "min-h-0 flex-1" : ""}`} data-card-tour="vote">
             <button
               type="button"
               aria-pressed={votedA}

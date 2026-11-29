@@ -366,7 +366,7 @@ export function OverallRatingCard({
       </div>
 
       {!showResults ? (
-        <div className={`flex shrink-0 flex-col gap-3 ${feedLayout ? "mt-4" : "mt-auto"}`}>
+        <div className={`flex shrink-0 flex-col gap-3 ${feedLayout ? "mt-4" : "mt-auto"}`} data-card-tour="vote">
           <div className="grid grid-cols-5 gap-1 md:gap-1.5">
             {ZONE_LABELS.map((label, index) => {
               const isActive = selectedRating === index + 1;
@@ -489,7 +489,7 @@ export function OverallRatingCard({
               <ChevronRight className="h-4 w-4 shrink-0 transition-transform duration-200 group-hover:translate-x-0.5" aria-hidden />
             </Link>
           </div>
-          <div className="mt-auto md:mt-0 flex flex-col gap-2 md:gap-1.5 -translate-y-[2px] md:translate-y-3">
+          <div className="mt-auto md:mt-0 flex flex-col gap-2 md:gap-1.5 -translate-y-[2px] md:translate-y-3" data-card-tour="vote">
             {[...ZONE_LABELS].map((zone, index) => ({ zone, index })).reverse().map(({ zone, index }) => {
               const color = RATING_COLORS[index];
               const isUserZone = submittedRating === index + 1;

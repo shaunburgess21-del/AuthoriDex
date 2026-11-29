@@ -130,7 +130,9 @@ import { FilterDropdown } from "@/components/FilterDropdown";
 import { OverlayFilterBar } from "@/components/OverlayFilterBar";
 import { ViewAllOverlayHeader } from "@/components/ViewAllOverlayHeader";
 import { StepModal } from "@/components/StepModal";
+import { CardTypeTourHost } from "@/components/vote/CardTypeTour";
 import { WelcomeTourHost } from "@/components/vote/WelcomeTour";
+import { cardTypeTourForSection, requestCardTypeTour } from "@/lib/cardTypeTour";
 import {
   practiceVoteState,
   publishPracticeCandidates,
@@ -599,6 +601,7 @@ function InductionCandidateCard({
           type="button"
           onClick={handleVoteClick}
           className={SENTIMENT_POLL_SUPPORT_BUTTON_CLASS}
+          data-card-tour="vote"
           data-testid={`button-induct-${candidate.id}`}
         >
           <Check className="h-4 w-4 shrink-0" />
@@ -608,6 +611,7 @@ function InductionCandidateCard({
         <button
           onClick={handleVoteClick}
           className="group w-full flex items-center justify-center gap-3 px-4 py-2.5 rounded-md bg-muted/40 border border-border text-foreground dark:bg-white/5 dark:border-white/40 dark:text-white text-sm font-medium transition-all duration-300 hover:border-cyan-500/80 hover:bg-cyan-500/25 dark:hover:border-cyan-500/50 dark:hover:bg-cyan-500/20 hover:text-cyan-600 dark:hover:text-cyan-400"
+          data-card-tour="vote"
           data-testid={`button-induct-${candidate.id}`}
         >
           <Vote className="h-4 w-4 shrink-0" />
@@ -4478,7 +4482,11 @@ export default function VotePage() {
         <div className="text-center pb-8">
           <button
             type="button"
-            onClick={() => requestWelcomeTour("footer")}
+            onClick={() => {
+              const cardType = cardTypeTourForSection(activeSection);
+              if (cardType) requestCardTypeTour(cardType);
+              else requestWelcomeTour("footer");
+            }}
             className="text-sm text-muted-foreground hover:text-cyan-600 dark:hover:text-cyan-400 transition-colors"
             data-testid="button-footer-how-it-works-vote"
           >
@@ -4929,6 +4937,7 @@ export default function VotePage() {
           />
         );
       })}
+      <CardTypeTourHost />
       <WelcomeTourHost />
       <StepModal
         open={infoModalOpen === "governance"}
