@@ -3,9 +3,11 @@ import { useEffect, useRef, useState } from "react";
 import {
   consumeMatchupNeutralHesitation,
   consumeMatchupNeutralMorph,
+  consumeNeutralHint,
   hasGuaranteedShimmer,
   isHesitationPossible,
   isMorphPossible,
+  isNeutralHintEligible,
   markGuaranteedShimmer,
 } from "@/lib/matchup-neutral-nudge";
 import {
@@ -28,12 +30,15 @@ const SHIMMER_DURATION_MS = 900;
 const SHIMMER_REPEAT_MS = 10_000;
 const IN_VIEW_RATIO = 0.55;
 
-/** Mobile: higher-frequency education while dwelling on a card. */
+/**
+ * Mobile dwell before the one allowed hint bubble, and how long that show stays up.
+ * Morph and shimmer keep their own repeat timers. The bubble does not: see
+ * NEUTRAL_HINT_COOLDOWN_MS.
+ */
 const MOBILE_HESITATION_DELAY_MS = 2000;
 const MOBILE_HESITATION_LABEL_DURATION_MS = 3500;
 const MOBILE_SHIMMER_REPEAT_MS = 5000;
 const MOBILE_MORPH_REPEAT_MS = 8000;
-const MOBILE_BUBBLE_REPEAT_MS = 12000;
 
 /** Desktop: hover-intent nudges replace scroll-based morph/label. */
 const DESKTOP_HOVER_MORPH_DELAY_MS = 400;
@@ -190,6 +195,9 @@ export function useMatchupNeutralNudge(
     const useDesktopHover = !isMobile && !hasVoted && (hoverNudge || morph || hesitation);
     const morphEligible =
       useScrollMorph && !prefersReducedMotion && !hasVoted && isMorphPossible(matchupId, isMobile);
+    // Per-card session counter still decides whether this dwell countdown runs.
+    // The Tie? re-entry path keys off that. The bubble paints only when
+    // consumeNeutralHint() allows it.
     const hesitationEligible =
       useScrollHesitation && !hasVoted && isHesitationPossible(matchupId, isMobile);
     const shimmerEligible = shimmer && !prefersReducedMotion;
@@ -217,13 +225,11 @@ export function useMatchupNeutralNudge(
     let morphDone = !morphEligible;
     let hesitationDone = !hesitationEligible;
     let hesitationFired = false;
-    let bubbleRepeatArmed = false;
     let dwellTimeout: number | null = null;
     let morphHideTimeout: number | null = null;
     let morphRepeatTimeout: number | null = null;
     let hesitationDelayTimeout: number | null = null;
     let hesitationHideTimeout: number | null = null;
-    let bubbleRepeatTimeout: number | null = null;
     let shimmerDwellTimeout: number | null = null;
     let shimmerHideTimeout: number | null = null;
     let shimmerRepeatTimeout: number | null = null;
@@ -254,10 +260,6 @@ export function useMatchupNeutralNudge(
       if (hesitationDelayTimeout !== null) {
         window.clearTimeout(hesitationDelayTimeout);
         hesitationDelayTimeout = null;
-      }
-      if (bubbleRepeatTimeout !== null) {
-        window.clearTimeout(bubbleRepeatTimeout);
-        bubbleRepeatTimeout = null;
       }
       if (hesitationHideTimeout !== null) {
         window.clearTimeout(hesitationHideTimeout);
@@ -323,37 +325,6 @@ export function useMatchupNeutralNudge(
       }, durationMs);
     };
 
-    const showBubble = (durationMs: number, scheduleRepeat = false) => {
-      if (blocked()) return;
-      setShowHesitationLabel(true);
-      hesitationHideTimeout = window.setTimeout(() => {
-        hesitationHideTimeout = null;
-        setShowHesitationLabel(false);
-        if (blocked()) return;
-        if (scheduleRepeat && inView && isMobile && !hasVoted && hesitation) {
-          armBubbleRepeat();
-        }
-      }, durationMs);
-    };
-
-    const armBubbleRepeat = () => {
-      bubbleRepeatArmed = true;
-      bubbleRepeatTimeout = window.setTimeout(() => {
-        bubbleRepeatTimeout = null;
-        if (blocked() || !inView || hasVoted || !bubbleRepeatArmed) return;
-        startBubbleRepeatCountdown();
-      }, MOBILE_BUBBLE_REPEAT_MS);
-    };
-
-    const startBubbleRepeatCountdown = () => {
-      if (hesitationDelayTimeout !== null) window.clearTimeout(hesitationDelayTimeout);
-      hesitationDelayTimeout = window.setTimeout(() => {
-        hesitationDelayTimeout = null;
-        if (blocked() || !inView || hasVoted) return;
-        showBubble(hesitationLabelDurationMs, true);
-      }, hesitationDelayMs);
-    };
-
     const runShimmerBurst = (isGuaranteed: boolean) => {
       if (blocked()) return;
       if (isGuaranteed) markGuaranteedShimmer(matchupId);
@@ -397,15 +368,17 @@ export function useMatchupNeutralNudge(
           return;
         }
         hesitationFired = true;
+        // First head-to-head, then at most once per session after the cooldown.
+        // Leave hesitationDone false when we skip the bubble so Tie? re-entry
+        // stays on the same path as a shown-then-finished label.
+        if (!consumeNeutralHint()) return;
         setShowHesitationLabel(true);
         setShowVsShimmer(true);
         hesitationHideTimeout = window.setTimeout(() => {
           hesitationHideTimeout = null;
           setShowHesitationLabel(false);
           setShowVsShimmer(false);
-          if (isMobile && inView && !hasVoted) {
-            armBubbleRepeat();
-          } else {
+          if (!(isMobile && inView && !hasVoted)) {
             hesitationDone = true;
             unsubscribeActivity(onActivity);
           }
@@ -415,19 +388,6 @@ export function useMatchupNeutralNudge(
 
     const onActivity = () => {
       if (blocked() || !inView || hasVoted) return;
-      if (bubbleRepeatArmed) {
-        if (bubbleRepeatTimeout !== null) {
-          window.clearTimeout(bubbleRepeatTimeout);
-          bubbleRepeatTimeout = null;
-        }
-        armBubbleRepeat();
-        if (hesitationDelayTimeout !== null) {
-          window.clearTimeout(hesitationDelayTimeout);
-          hesitationDelayTimeout = null;
-        }
-        startBubbleRepeatCountdown();
-        return;
-      }
       if (!hesitationFired && !hesitationDone) startHesitationCountdown();
     };
 
@@ -448,10 +408,11 @@ export function useMatchupNeutralNudge(
         }
       }, DESKTOP_HOVER_MORPH_DELAY_MS);
 
-      if (hoverNudge || hesitation) {
+      if ((hoverNudge || hesitation) && isNeutralHintEligible()) {
         hoverBubbleDelayTimeout = window.setTimeout(() => {
           hoverBubbleDelayTimeout = null;
           if (blocked() || !isHovered) return;
+          if (!consumeNeutralHint()) return;
           setShowHesitationLabel(true);
           hoverBubbleMaxTimeout = window.setTimeout(() => {
             hoverBubbleMaxTimeout = null;
@@ -486,9 +447,6 @@ export function useMatchupNeutralNudge(
         if (!hesitationDone) {
           subscribeActivity(onActivity);
           startHesitationCountdown();
-        } else if (isMobile && hesitation && bubbleRepeatArmed) {
-          subscribeActivity(onActivity);
-          armBubbleRepeat();
         } else if (isMobile && morph && morphDone && !hasVoted) {
           morphRepeatTimeout = window.setTimeout(() => {
             morphRepeatTimeout = null;
@@ -501,7 +459,6 @@ export function useMatchupNeutralNudge(
         cancelMorph();
         cancelHesitation();
         cancelShimmer();
-        bubbleRepeatArmed = false;
         unsubscribeActivity(onActivity);
         if (isHovered) onMouseLeave();
       }

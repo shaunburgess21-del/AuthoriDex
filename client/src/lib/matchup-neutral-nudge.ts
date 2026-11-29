@@ -10,20 +10,56 @@ const SESSION_MORPH_IDS_KEY = "voxdex_matchup_neutral_morph_session_ids";
 const SESSION_MORPH_COUNT_KEY = "voxdex_matchup_neutral_morph_session_count";
 const SESSION_REMINDER_ACTIVE_KEY = "voxdex_matchup_neutral_reminder_session_active";
 const SESSION_REMINDER_MORPH_COUNT_KEY = "voxdex_matchup_neutral_reminder_morph_session_count";
-const SESSION_HESITATION_IDS_KEY = "voxdex_matchup_neutral_hesitation_session_ids";
-const SESSION_HESITATION_COUNT_KEY = "voxdex_matchup_neutral_hesitation_session_count";
-const VOTE_STATS_KEY = "voxdex_matchup_neutral_vote_stats_v1";
+/**
+ * Recorded matchup picks. A stored `"neutral"` value retires the hint bubble
+ * even if `NEUTRAL_HINT_RETIRED_KEY` was cleared, until this blob is edited too.
+ */
+export const MATCHUP_NEUTRAL_VOTE_STATS_KEY = "voxdex_matchup_neutral_vote_stats_v1";
+
+/**
+ * "Can't decide? Tap VS to stay neutral" — how often the bubble may appear.
+ *
+ * - Show it on the first head-to-head the user actually sees (the existing
+ *   dwell delay still applies; a fast swipe does not burn the show).
+ * - After that, at most once per browser session, and only once this cooldown
+ *   has passed since the bubble was last shown.
+ * - A neutral VS tap retires the bubble permanently.
+ * - Swiping to another card in the same session never shows it again.
+ *
+ * Last-shown time and the retired flag are localStorage. The once-per-session
+ * latch is sessionStorage (`NEUTRAL_HINT_SESSION_KEY`), so a tab that stays
+ * open past the cooldown still does not show the bubble on every swipe.
+ *
+ * Reset while testing (then reload):
+ *   localStorage.removeItem("voxdex_matchup_neutral_hint_last_shown_at")
+ *   localStorage.removeItem("voxdex_matchup_neutral_hint_retired")
+ *   sessionStorage.removeItem("voxdex_matchup_neutral_hint_session_shown")
+ * If a neutral tap is already stored, also remove
+ * "voxdex_matchup_neutral_vote_stats_v1" (or delete its neutral entries).
+ */
+export const NEUTRAL_HINT_COOLDOWN_MS = 24 * 60 * 60 * 1000;
+
+export const NEUTRAL_HINT_LAST_SHOWN_KEY = "voxdex_matchup_neutral_hint_last_shown_at";
+export const NEUTRAL_HINT_RETIRED_KEY = "voxdex_matchup_neutral_hint_retired";
+export const NEUTRAL_HINT_SESSION_KEY = "voxdex_matchup_neutral_hint_session_shown";
 
 /** Lifetime cap spreads the education phase across ~3 sessions instead of one. */
 const LIFETIME_MORPH_LIMIT = 9;
 const SESSION_MORPH_LIMIT = 3;
 const REMINDER_MORPH_LIMIT = 2;
-const HESITATION_NUDGE_LIMIT = 2;
 const BEHAVIORAL_REMINDER_MIN_VOTES = 15;
 
 /** Relaxed caps for mobile where scroll/dwell education needs higher frequency. */
 const MOBILE_LIFETIME_MORPH_LIMIT = 20;
 const MOBILE_SESSION_MORPH_LIMIT = 10;
+
+/**
+ * Per-card session bookkeeping for the mobile Tie? re-entry path.
+ * The hint bubble does not use this cap — see NEUTRAL_HINT_COOLDOWN_MS.
+ */
+const SESSION_HESITATION_IDS_KEY = "voxdex_matchup_neutral_hesitation_session_ids";
+const SESSION_HESITATION_COUNT_KEY = "voxdex_matchup_neutral_hesitation_session_count";
+const HESITATION_NUDGE_LIMIT = 2;
 const MOBILE_HESITATION_NUDGE_LIMIT = 10;
 
 function getLifetimeMorphLimit(isMobile = false): number {
@@ -75,6 +111,25 @@ function writeNumber(storage: Storage | null, key: string, value: number): void 
   }
 }
 
+function readFlag(storage: Storage | null, key: string): boolean {
+  if (!storage) return false;
+  try {
+    return storage.getItem(key) === "1";
+  } catch {
+    return false;
+  }
+}
+
+function writeFlag(storage: Storage | null, key: string, on: boolean): void {
+  if (!storage) return;
+  try {
+    if (on) storage.setItem(key, "1");
+    else storage.removeItem(key);
+  } catch {
+    /* Storage is optional in private browsing. */
+  }
+}
+
 function readStringSet(storage: Storage | null, key: string): Set<string> {
   if (!storage) return new Set();
   try {
@@ -109,7 +164,7 @@ function readStoredVotes(storage: Storage | null): StoredMatchupNeutralVotes {
   if (!storage) return fallback;
 
   try {
-    const parsed = JSON.parse(storage.getItem(VOTE_STATS_KEY) ?? "{}") as unknown;
+    const parsed = JSON.parse(storage.getItem(MATCHUP_NEUTRAL_VOTE_STATS_KEY) ?? "{}") as unknown;
     if (!parsed || typeof parsed !== "object") return fallback;
 
     const raw = parsed as {
@@ -147,6 +202,9 @@ interface NudgeCache {
   reminderMorphCount: number;
   hesitationCount: number;
   hesitationIds: Set<string>;
+  neutralHintLastShownAt: number;
+  neutralHintRetired: boolean;
+  neutralHintShownThisSession: boolean;
   voteStats: StoredMatchupNeutralVotes;
   sessionGuaranteedShimmerIds: Set<string>;
 }
@@ -158,6 +216,9 @@ function getCache(): NudgeCache {
 
   const local = getLocalStorage();
   const session = getSessionStorage();
+  const voteStats = readStoredVotes(local);
+  const retiredFromVotes = voteStatsIncludeNeutral(voteStats);
+  const neutralHintRetired = readFlag(local, NEUTRAL_HINT_RETIRED_KEY) || retiredFromVotes;
 
   cache = {
     lifetimeMorphCount: readNumber(local, INITIAL_MORPH_LIFETIME_KEY),
@@ -167,9 +228,19 @@ function getCache(): NudgeCache {
     reminderMorphCount: readNumber(session, SESSION_REMINDER_MORPH_COUNT_KEY),
     hesitationCount: readNumber(session, SESSION_HESITATION_COUNT_KEY),
     hesitationIds: readStringSet(session, SESSION_HESITATION_IDS_KEY),
-    voteStats: readStoredVotes(local),
+    neutralHintLastShownAt: readNumber(local, NEUTRAL_HINT_LAST_SHOWN_KEY),
+    neutralHintRetired,
+    neutralHintShownThisSession: readFlag(session, NEUTRAL_HINT_SESSION_KEY),
+    voteStats,
     sessionGuaranteedShimmerIds: new Set(),
   };
+
+  // A neutral tap recorded before this flag existed still retires the bubble,
+  // and removing that vote later must not bring the bubble back.
+  if (neutralHintRetired && !readFlag(local, NEUTRAL_HINT_RETIRED_KEY)) {
+    writeFlag(local, NEUTRAL_HINT_RETIRED_KEY, true);
+  }
+
   return cache;
 }
 
@@ -177,7 +248,7 @@ function persistVoteStats(state: NudgeCache): void {
   const storage = getLocalStorage();
   if (!storage) return;
   try {
-    storage.setItem(VOTE_STATS_KEY, JSON.stringify(state.voteStats));
+    storage.setItem(MATCHUP_NEUTRAL_VOTE_STATS_KEY, JSON.stringify(state.voteStats));
   } catch {
     /* Storage is optional in private browsing. */
   }
@@ -192,6 +263,16 @@ function canUseBehavioralReminder(state: NudgeCache): boolean {
   );
 }
 
+function voteStatsIncludeNeutral(stats: StoredMatchupNeutralVotes): boolean {
+  return Object.values(stats.votesByMatchupId).some((vote) => vote === "neutral");
+}
+
+function retireNeutralHint(state: NudgeCache): void {
+  if (state.neutralHintRetired) return;
+  state.neutralHintRetired = true;
+  writeFlag(getLocalStorage(), NEUTRAL_HINT_RETIRED_KEY, true);
+}
+
 export function trackMatchupNeutralVote(
   matchupId: string,
   option: MatchupNeutralVoteOption,
@@ -200,6 +281,7 @@ export function trackMatchupNeutralVote(
   state.voteStats.votesByMatchupId[matchupId] = option;
   if (option === "neutral") {
     state.voteStats.behavioralReminderUsed = true;
+    retireNeutralHint(state);
   }
   persistVoteStats(state);
 }
@@ -231,10 +313,73 @@ export function isMorphPossible(matchupId: string, isMobile = false): boolean {
   );
 }
 
-/** Pure in-memory eligibility check — hesitation counterpart of isMorphPossible. */
+export interface NeutralHintFrequency {
+  /** User has tapped VS to vote neutral. */
+  retired: boolean;
+  /** Epoch ms of the last bubble show. 0 means it has never been shown. */
+  lastShownAt: number;
+  /** Already shown during this browser tab session. */
+  shownThisSession: boolean;
+}
+
+/** Whether the hint bubble may appear at `now`. Does not record a show. */
+export function shouldShowNeutralHint(state: NeutralHintFrequency, now: number): boolean {
+  if (state.retired || state.shownThisSession) return false;
+  if (!(state.lastShownAt > 0)) return true;
+  return now - state.lastShownAt >= NEUTRAL_HINT_COOLDOWN_MS;
+}
+
+function neutralHintFrequency(state: NudgeCache): NeutralHintFrequency {
+  return {
+    retired: state.neutralHintRetired,
+    lastShownAt: state.neutralHintLastShownAt,
+    shownThisSession: state.neutralHintShownThisSession,
+  };
+}
+
+/** True when this card is allowed to show the hint bubble. */
+export function isNeutralHintEligible(now = Date.now()): boolean {
+  return shouldShowNeutralHint(neutralHintFrequency(getCache()), now);
+}
+
+/**
+ * Record one bubble show if the frequency cap allows it.
+ * The first head-to-head wins; later calls in the same session return false.
+ */
+export function consumeNeutralHint(now = Date.now()): boolean {
+  const state = getCache();
+  if (!shouldShowNeutralHint(neutralHintFrequency(state), now)) return false;
+  state.neutralHintLastShownAt = now;
+  state.neutralHintShownThisSession = true;
+  writeNumber(getLocalStorage(), NEUTRAL_HINT_LAST_SHOWN_KEY, now);
+  writeFlag(getSessionStorage(), NEUTRAL_HINT_SESSION_KEY, true);
+  return true;
+}
+
+/** Test-only. The next read hydrates from storage again. */
+export function resetMatchupNeutralNudgeForTests(): void {
+  cache = null;
+  morphLockUntil = 0;
+}
+
+/** Pure in-memory check for the mobile Tie? re-entry bookkeeping. Not the bubble cap. */
 export function isHesitationPossible(matchupId: string, isMobile = false): boolean {
   const state = getCache();
   return !state.hesitationIds.has(matchupId) && state.hesitationCount < getHesitationNudgeLimit(isMobile);
+}
+
+/** Advances the Tie? re-entry counter. Does not decide whether the bubble paints. */
+export function consumeMatchupNeutralHesitation(matchupId: string, isMobile = false): boolean {
+  const state = getCache();
+  if (state.hesitationIds.has(matchupId)) return false;
+  if (state.hesitationCount >= getHesitationNudgeLimit(isMobile)) return false;
+
+  const session = getSessionStorage();
+  state.hesitationCount += 1;
+  state.hesitationIds.add(matchupId);
+  writeNumber(session, SESSION_HESITATION_COUNT_KEY, state.hesitationCount);
+  writeStringSet(session, SESSION_HESITATION_IDS_KEY, state.hesitationIds);
+  return true;
 }
 
 /** Whether this card has received its guaranteed-once shimmer this session. */
@@ -291,15 +436,3 @@ export function consumeMatchupNeutralMorph(matchupId: string, isMobile = false):
   return false;
 }
 
-export function consumeMatchupNeutralHesitation(matchupId: string, isMobile = false): boolean {
-  const state = getCache();
-  if (state.hesitationIds.has(matchupId)) return false;
-  if (state.hesitationCount >= getHesitationNudgeLimit(isMobile)) return false;
-
-  const session = getSessionStorage();
-  state.hesitationCount += 1;
-  state.hesitationIds.add(matchupId);
-  writeNumber(session, SESSION_HESITATION_COUNT_KEY, state.hesitationCount);
-  writeStringSet(session, SESSION_HESITATION_IDS_KEY, state.hesitationIds);
-  return true;
-}
