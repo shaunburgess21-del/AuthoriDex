@@ -378,6 +378,7 @@ export function VersusCard({
                     <AnimatePresence>
                       {neutralNudge.showHesitationLabel && !hasVoted && (
                         <motion.div
+                          data-vs-hesitation=""
                           initial={neutralNudge.prefersReducedMotion ? false : { opacity: 0, x: "-50%", y: 4, scale: 0.96 }}
                           animate={neutralNudge.prefersReducedMotion ? { opacity: 1, x: "-50%" } : { opacity: 1, x: "-50%", y: 0, scale: 1 }}
                           exit={neutralNudge.prefersReducedMotion ? { opacity: 0, x: "-50%" } : { opacity: 0, x: "-50%", y: 4, scale: 0.96 }}

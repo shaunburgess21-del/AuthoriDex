@@ -5,23 +5,33 @@ import { readFileSync } from "node:fs";
 import {
   HORIZONTAL_OVERFLOW_SLOP_PX,
   NO_SWIPE_NAV_SELECTOR,
+  SWIPE_CLICK_EXEMPT_ATTR,
+  SWIPE_CLICK_SUPPRESS_MS,
   SWIPE_COMMIT_OFFSET_PX,
   SWIPE_COMMIT_VELOCITY_PX_PER_S,
   SWIPE_EDGE_INSET_PX,
+  SWIPE_VERTICAL_SCROLL_SELECTOR,
+  SWIPE_VOTE_ATTR,
   elementCanScrollHorizontally,
+  elementCanScrollVertically,
   hasHorizontalOverflow,
   overflowXAllowsPan,
   claimPointerAxis,
+  pagingSwipeShouldYield,
   pointerStartsInScreenEdge,
   pointerTargetYieldsSwipeNav,
+  shouldSuppressPostSwipeClick,
+  swipeClickRole,
   swipeCommitDirection,
   swipeNavShouldIgnoreGesture,
+  type SwipeClickNode,
   type SwipeGestureNode,
 } from "../client/src/components/vote/swipeGesture";
 
 function node(options: {
   selectors?: string[];
   scrollable?: boolean;
+  vertical?: boolean;
   parent?: SwipeGestureNode | null;
 }): SwipeGestureNode {
   return {
@@ -32,6 +42,18 @@ function node(options: {
     canScrollHorizontally() {
       return options.scrollable ?? false;
     },
+    canScrollVertically() {
+      return options.vertical ?? false;
+    },
+  };
+}
+
+function clickNode(attrs: Record<string, string>, parent?: SwipeClickNode | null): SwipeClickNode {
+  return {
+    getAttribute(name: string) {
+      return Object.prototype.hasOwnProperty.call(attrs, name) ? attrs[name]! : null;
+    },
+    parentElement: parent ?? null,
   };
 }
 
@@ -104,7 +126,55 @@ test("ignoreSelector still opts a region out, including on the target itself", (
 
 test("DOM helpers no-op where Element is unavailable", () => {
   assert.equal(elementCanScrollHorizontally({ nodeType: 1 } as Element), false);
+  assert.equal(elementCanScrollVertically({ nodeType: 1 } as Element), false);
   assert.equal(pointerTargetYieldsSwipeNav(null, { nodeType: 1 } as Element), false);
+});
+
+test("paging yields an expanded vertical list and detail navigation does not", () => {
+  const boundary = node({});
+  const list = node({
+    selectors: [SWIPE_VERTICAL_SCROLL_SELECTOR],
+    parent: boundary,
+  });
+  const row = node({ parent: list });
+  assert.equal(pagingSwipeShouldYield(row, boundary), true);
+  assert.equal(swipeNavShouldIgnoreGesture(row, boundary), false);
+
+  const scroller = node({ vertical: true, parent: boundary });
+  const inside = node({ parent: scroller });
+  assert.equal(pagingSwipeShouldYield(inside, boundary), true);
+  assert.equal(swipeNavShouldIgnoreGesture(inside, boundary), false);
+
+  const plain = node({ parent: boundary });
+  assert.equal(pagingSwipeShouldYield(plain, boundary), false);
+  assert.equal(pagingSwipeShouldYield(null, boundary), false);
+});
+
+test("a post-swipe click is suppressed on vote controls for 350ms and never on change, remove, or confirm", () => {
+  const start = 10_000;
+  const until = start + SWIPE_CLICK_SUPPRESS_MS;
+  assert.equal(SWIPE_CLICK_SUPPRESS_MS, 350);
+  assert.equal(shouldSuppressPostSwipeClick("vote", start + 349, until), true);
+  assert.equal(shouldSuppressPostSwipeClick("other", start + 1, until), true);
+  assert.equal(shouldSuppressPostSwipeClick("vote", until, until), false);
+  assert.equal(shouldSuppressPostSwipeClick("vote", until + 1, until), false);
+  assert.equal(shouldSuppressPostSwipeClick("change", start + 1, until), false);
+  assert.equal(shouldSuppressPostSwipeClick("remove", start + 1, until), false);
+  assert.equal(shouldSuppressPostSwipeClick("confirm", start + 1, until), false);
+  assert.equal(shouldSuppressPostSwipeClick("vote", Number.NaN, until), false);
+
+  const vote = clickNode({ [SWIPE_VOTE_ATTR]: "" });
+  const label = clickNode({}, vote);
+  const changeInsideVote = clickNode({ [SWIPE_CLICK_EXEMPT_ATTR]: "change" }, vote);
+  assert.equal(swipeClickRole(label), "vote");
+  assert.equal(swipeClickRole(vote), "vote");
+  assert.equal(swipeClickRole(changeInsideVote), "change");
+  assert.equal(swipeClickRole(clickNode({ [SWIPE_CLICK_EXEMPT_ATTR]: "remove" })), "remove");
+  assert.equal(swipeClickRole(clickNode({ [SWIPE_CLICK_EXEMPT_ATTR]: "confirm" })), "confirm");
+  assert.equal(swipeClickRole(clickNode({})), "other");
+  assert.equal(swipeClickRole(null), "other");
+  assert.equal(shouldSuppressPostSwipeClick(swipeClickRole(label), start + 10, until), true);
+  assert.equal(shouldSuppressPostSwipeClick(swipeClickRole(changeInsideVote), start + 10, until), false);
 });
 
 test("the carousel opts out of swipe-nav and pans on both axes", () => {
@@ -153,6 +223,34 @@ test("a vertical drag is not claimed, and a sideways drag is", () => {
   assert.equal(claimPointerAxis(80, 10), "horizontal");
   assert.equal(claimPointerAxis(8, 6), "pending");
   assert.equal(claimPointerAxis(12, 12), "vertical");
+});
+
+test("vote controls carry the post-swipe guard and expanded opinion lists stay scrollable", () => {
+  const sentiment = readFileSync(new URL("../client/src/components/sentiment/DiscourseCard.tsx", import.meta.url), "utf8");
+  const opinionRow = readFileSync(new URL("../client/src/components/opinion-polls/OpinionPollOptionRow.tsx", import.meta.url), "utf8");
+  const opinionCard = readFileSync(new URL("../client/src/components/opinion-polls/OpinionPollCard.tsx", import.meta.url), "utf8");
+  const rating = readFileSync(new URL("../client/src/components/OverallRatingCard.tsx", import.meta.url), "utf8");
+  const pill = readFileSync(new URL("../client/src/components/InteractiveVotedPill.tsx", import.meta.url), "utf8");
+  const confirm = readFileSync(new URL("../client/src/components/vote/ChangeVoteConfirmModal.tsx", import.meta.url), "utf8");
+  const navigator = readFileSync(new URL("../client/src/components/vote/SwipeNavigator.tsx", import.meta.url), "utf8");
+
+  assert.equal(sentiment.match(/data-swipe-vote=""/g)?.length, 3);
+  assert.match(sentiment, /blockSwipeVoteClick/);
+  assert.match(opinionRow, /data-swipe-vote=""/);
+  assert.match(opinionRow, /data-swipe-click-exempt="change"/);
+  assert.equal(opinionCard.match(/data-swipe-scroll=\{feedLayout && listExpanded \? "" : undefined\}/g)?.length, 2);
+  assert.match(rating, /data-swipe-vote=""/);
+  assert.match(rating, /data-swipe-click-exempt="change"/);
+  assert.match(rating, /button-submit-rating/);
+  assert.match(pill, /data-swipe-click-exempt="change"/);
+  assert.match(pill, /data-swipe-click-exempt="remove"/);
+  assert.match(confirm, /data-swipe-click-exempt="confirm"/);
+  assert.match(navigator, /pointerTargetYieldsPagingSwipe/);
+  assert.match(navigator, /armSwipeClickSuppress\(performance\.now\(\)\)/);
+  assert.match(navigator, /shouldSuppressPostSwipeClick/);
+  const paging = navigator.indexOf("function PagingSwipeSurface");
+  const detailYield = navigator.indexOf("pointerTargetYieldsSwipeNav");
+  assert.ok(detailYield > 0 && detailYield < paging);
 });
 
 test("swipe navigation yields before starting a drag on every detail pager", () => {

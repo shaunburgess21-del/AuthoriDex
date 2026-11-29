@@ -1,4 +1,4 @@
-import { useState, useEffect, useLayoutEffect, useRef, useMemo, useCallback, Children } from "react";
+import { useState, useEffect, useLayoutEffect, useRef, useMemo, useCallback, Children, type ReactNode } from "react";
 import { hapticSuccess, hapticError } from "@/lib/haptic";
 import { getDisplayImageUrl } from "@/lib/imageTransform";
 import {
@@ -158,9 +158,10 @@ import { trackVoteCast } from "@/lib/funnelTelemetry";
 import { isNativeSurface } from "@/lib/nativeCopy";
 import {
   categoryFilterPrimaryId,
-  firstSwipableMatchupId,
+  firstSwipableFeedKey,
   isSwipeTrialGateOpen,
-  nearbyFeedMatchupIds,
+  nearbyFeedCardIds,
+  type SwipeTrialMatchup,
 } from "@/lib/swipeTrial";
 import { useSwipeTrialOverride } from "@/hooks/useSwipeTrialOverride";
 import { ShapeVoxDexStickyHeader } from "@/components/vote/ShapeVoxDexStickyHeader";
@@ -184,6 +185,7 @@ import {
   writeVoteMixedFeedPlace,
   type VoteFeedFilter,
   type VoteFeedFilterable,
+  type VoteFeedKind,
 } from "@/lib/voteMixedFeed";
 import {
   navigateToLogin,
@@ -2106,12 +2108,27 @@ export default function VotePage() {
     snapOrOverlayOpen: false,
   });
   const swipeTrialOn = swipeTrialSurface && !swipeTrialOverlayOpen;
-  const swipeTrialMatchups = useMemo(() => {
-    const rows: VersusCardMatchup[] = [];
+  const swipeTrialCards = useMemo(() => {
+    const buckets: Record<VoteFeedKind, Array<SwipeTrialMatchup & { source: unknown }>> = {
+      matchup: [],
+      sentiment: [],
+      opinion: [],
+      rating: [],
+    };
     for (const entry of mixedFeedEntries) {
-      if (entry.kind === "matchup") rows.push(entry.item as VersusCardMatchup);
+      const source = entry.item as {
+        category?: string | null;
+        secondaryCategories?: readonly (string | null | undefined)[] | null;
+      };
+      buckets[entry.kind].push({
+        id: entry.id,
+        kind: entry.kind,
+        category: source?.category ?? null,
+        secondaryCategories: source?.secondaryCategories ?? null,
+        source: entry.item,
+      });
     }
-    return rows;
+    return buckets;
   }, [mixedFeedEntries]);
   const swipeTrialFilterKey = `${globalCategoryFilter}|${mixedFeedSearch}|${myVotesFilter}`;
   const swipeTrialPrimaryId = categoryFilterPrimaryId(
@@ -2120,19 +2137,26 @@ export default function VotePage() {
   );
   const swipeTrialNearby = useMemo(() => {
     const map = new Map<string, ReadonlySet<string>>();
-    mixedFeedEntries.forEach((entry) => {
-      if (entry.kind !== "matchup") return;
-      map.set(entry.id, nearbyFeedMatchupIds(mixedFeedEntries, entry.id));
-    });
+    for (const entry of mixedFeedEntries) {
+      map.set(
+        `${entry.kind}:${entry.id}`,
+        nearbyFeedCardIds(mixedFeedEntries, entry.kind, entry.id),
+      );
+    }
     return map;
   }, [mixedFeedEntries]);
-  const swipeTrialNudgeAnchorId = useMemo(() => {
+  const swipeTrialNudgeKey = useMemo(() => {
     if (!swipeTrialSurface) return null;
-    return firstSwipableMatchupId(swipeTrialMatchups, registry.resolveCanonicalId, {
-      restrictToPrimaryId: swipeTrialPrimaryId,
-      excludeIdsFor: (id) => swipeTrialNearby.get(id),
-    });
-  }, [registry, swipeTrialMatchups, swipeTrialNearby, swipeTrialPrimaryId, swipeTrialSurface]);
+    return firstSwipableFeedKey(
+      mixedFeedEntries,
+      (kind) => swipeTrialCards[kind as VoteFeedKind] ?? [],
+      registry.resolveCanonicalId,
+      {
+        restrictToPrimaryId: swipeTrialPrimaryId,
+        excludeIdsFor: (kind, id) => swipeTrialNearby.get(`${kind}:${id}`),
+      },
+    );
+  }, [mixedFeedEntries, registry, swipeTrialCards, swipeTrialNearby, swipeTrialPrimaryId, swipeTrialSurface]);
 
   const mixedFeedLoading =
     (matchupsLoading && matchups.length === 0) ||
@@ -4061,62 +4085,76 @@ export default function VotePage() {
               )
             }
             renderItem={(entry, { imagePriority }) => {
-              const loadingMode = imagePriority ? "eager" : "lazy";
-              if (entry.kind === "matchup") {
-                const matchup = entry.item as VersusCardMatchup;
-                const matchupCard = (shown: VersusCardMatchup, priority: boolean) => (
-                  <VersusCard
-                    matchup={shown}
-                    userVote={matchupUserVotes[shown.id] || null}
-                    tourVote={tourVoteFor(shown.id)}
-                    onVote={(id, option) => {
-                      pinMixedFeedCard(entry.key);
-                      handleMatchupVote(id, option);
-                    }}
-                    onRemoveVote={handleMatchupRemoveVote}
-                    onFilterCategory={handleCategoryPillFilter}
-                    categoryRaceMap={raceMap}
-                    leaderboardCategories={leaderboardCats}
-                    onNavigateToDetail={
-                      shown.slug
-                        ? () => {
-                            pinMixedFeedCard(entry.key);
-                            goMatchupDetail(shown.slug!);
-                          }
-                        : undefined
-                    }
-                    onBrowseFullScreen={isMobile ? () => openSnapScroll("matchups", shown.id, "browse-button") : undefined}
-                    enableDiscussion
-                    priority={priority}
-                    showTypeCue
-                    feedLayout
+              const pageInSlot = <T,>(
+                kind: VoteFeedKind,
+                anchorId: string,
+                source: T,
+                render: (shown: T, priority: boolean) => ReactNode,
+              ) => {
+                if (!swipeTrialSurface) return render(source, imagePriority);
+                const items = swipeTrialCards[kind] as Array<SwipeTrialMatchup & { source: T }>;
+                const fallback = items.find((item) => item.id === anchorId) ?? {
+                  id: anchorId,
+                  kind,
+                  category: null,
+                  secondaryCategories: null,
+                  source,
+                };
+                return (
+                  <MatchupCategorySwipe
+                    kind={kind}
+                    anchorId={anchorId}
+                    items={items}
+                    resolveCanonicalId={registry.resolveCanonicalId}
+                    gesturesEnabled={swipeTrialOn}
+                    offerNudge={swipeTrialNudgeKey === `${kind}:${anchorId}`}
+                    native={swipeTrialNative}
+                    override={swipeTrialOverride}
+                    allowFinePointer={swipeTrialOverride && !swipeTrialNative}
+                    fallback={fallback}
+                    filterKey={swipeTrialFilterKey}
+                    restrictToPrimaryId={swipeTrialPrimaryId}
+                    excludeIds={swipeTrialNearby.get(`${kind}:${anchorId}`) ?? null}
+                    renderItem={(item, opts) => render(item.source, opts.priority || imagePriority)}
                   />
                 );
+              };
+              if (entry.kind === "matchup") {
+                const matchup = entry.item as VersusCardMatchup;
                 return (
                   <HideExitCard
                     cardKey={`matchups:${matchup.id}`}
                     exiting={isHideExiting(`matchups:${matchup.id}`)}
                     unvoted={!entry.voted}
                   >
-                    {swipeTrialSurface ? (
-                      <MatchupCategorySwipe
-                        anchorId={matchup.id}
-                        items={swipeTrialMatchups}
-                        resolveCanonicalId={registry.resolveCanonicalId}
-                        gesturesEnabled={swipeTrialOn}
-                        offerNudge={swipeTrialNudgeAnchorId === matchup.id}
-                        native={swipeTrialNative}
-                        override={swipeTrialOverride}
-                        allowFinePointer={swipeTrialOverride && !swipeTrialNative}
-                        fallback={matchup}
-                        filterKey={swipeTrialFilterKey}
-                        restrictToPrimaryId={swipeTrialPrimaryId}
-                        excludeIds={swipeTrialNearby.get(matchup.id) ?? null}
-                        renderItem={(item, opts) => matchupCard(item, opts.priority ? imagePriority : false)}
+                    {pageInSlot("matchup", entry.id, matchup, (shown, priority) => (
+                      <VersusCard
+                        matchup={shown}
+                        userVote={matchupUserVotes[shown.id] || null}
+                        tourVote={tourVoteFor(shown.id)}
+                        onVote={(id, option) => {
+                          pinMixedFeedCard(entry.key);
+                          handleMatchupVote(id, option);
+                        }}
+                        onRemoveVote={handleMatchupRemoveVote}
+                        onFilterCategory={handleCategoryPillFilter}
+                        categoryRaceMap={raceMap}
+                        leaderboardCategories={leaderboardCats}
+                        onNavigateToDetail={
+                          shown.slug
+                            ? () => {
+                                pinMixedFeedCard(entry.key);
+                                goMatchupDetail(shown.slug!);
+                              }
+                            : undefined
+                        }
+                        onBrowseFullScreen={isMobile ? () => openSnapScroll("matchups", shown.id, "browse-button") : undefined}
+                        enableDiscussion
+                        priority={priority}
+                        showTypeCue
+                        feedLayout
                       />
-                    ) : (
-                      matchupCard(matchup, imagePriority)
-                    )}
+                    ))}
                   </HideExitCard>
                 );
               }
@@ -4128,26 +4166,28 @@ export default function VotePage() {
                     exiting={isHideExiting(`sentiment:${topic.id}`)}
                     unvoted={!entry.voted}
                   >
-                    <DiscourseCard
-                      topic={topic}
-                      onVote={(choice) => handleDiscourseVote(topic.id, choice)}
-                      onFilterCategory={handleCategoryPillFilter}
-                      categoryRaceMap={raceMap}
-                      leaderboardCategories={leaderboardCats}
-                      onNavigateToPollDetail={
-                        sentimentPollVoteKey(topic)
-                          ? () => {
-                              pinMixedFeedCard(entry.key);
-                              goSentimentDetail(sentimentPollVoteKey(topic));
-                            }
-                          : undefined
-                      }
-                      onBrowseFullScreen={isMobile ? () => openSnapScroll("sentiment", topic.id, "browse-button") : undefined}
-                      enableDiscussion
-                      showTypeCue
-                      feedLayout
-                      imageLoading={loadingMode}
-                    />
+                    {pageInSlot("sentiment", entry.id, topic, (shown, priority) => (
+                      <DiscourseCard
+                        topic={shown}
+                        onVote={(choice) => handleDiscourseVote(shown.id, choice)}
+                        onFilterCategory={handleCategoryPillFilter}
+                        categoryRaceMap={raceMap}
+                        leaderboardCategories={leaderboardCats}
+                        onNavigateToPollDetail={
+                          sentimentPollVoteKey(shown)
+                            ? () => {
+                                pinMixedFeedCard(entry.key);
+                                goSentimentDetail(sentimentPollVoteKey(shown));
+                              }
+                            : undefined
+                        }
+                        onBrowseFullScreen={isMobile ? () => openSnapScroll("sentiment", shown.id, "browse-button") : undefined}
+                        enableDiscussion
+                        showTypeCue
+                        feedLayout
+                        imageLoading={priority ? "eager" : "lazy"}
+                      />
+                    ))}
                   </HideExitCard>
                 );
               }
@@ -4159,27 +4199,29 @@ export default function VotePage() {
                     exiting={isHideExiting(`opinion:${poll.id}`)}
                     unvoted={!entry.voted}
                   >
-                    <OpinionPollCard
-                      poll={poll}
-                      onVote={handleOpinionVote}
-                      onRemoveVote={removeOpinionVote}
-                      onFilterCategory={handleCategoryPillFilter}
-                      categoryRaceMap={raceMap}
-                      leaderboardCategories={leaderboardCats}
-                      onNavigateToDetail={
-                        poll.slug
-                          ? () => {
-                              pinMixedFeedCard(entry.key);
-                              goOpinionDetail(poll.slug);
-                            }
-                          : undefined
-                      }
-                      onBrowseFullScreen={isMobile ? () => openSnapScroll("opinion", poll.id, "browse-button") : undefined}
-                      enableDiscussion
-                      showTypeCue
-                      feedLayout
-                      imageLoading={loadingMode}
-                    />
+                    {pageInSlot("opinion", entry.id, poll, (shown, priority) => (
+                      <OpinionPollCard
+                        poll={shown}
+                        onVote={handleOpinionVote}
+                        onRemoveVote={removeOpinionVote}
+                        onFilterCategory={handleCategoryPillFilter}
+                        categoryRaceMap={raceMap}
+                        leaderboardCategories={leaderboardCats}
+                        onNavigateToDetail={
+                          shown.slug
+                            ? () => {
+                                pinMixedFeedCard(entry.key);
+                                goOpinionDetail(shown.slug);
+                              }
+                            : undefined
+                        }
+                        onBrowseFullScreen={isMobile ? () => openSnapScroll("opinion", shown.id, "browse-button") : undefined}
+                        enableDiscussion
+                        showTypeCue
+                        feedLayout
+                        imageLoading={priority ? "eager" : "lazy"}
+                      />
+                    ))}
                   </HideExitCard>
                 );
               }
@@ -4190,26 +4232,28 @@ export default function VotePage() {
                   exiting={isHideExiting(`rating:${person.id}`)}
                   unvoted={!entry.voted}
                 >
-                  <OverallRatingCard
-                    person={person}
-                    onVisitProfile={() => {
-                      pinMixedFeedCard(entry.key);
-                      goPersonFromVote(person.id, "vote-rating");
-                    }}
-                    onFilterCategory={handleCategoryPillFilter}
-                    categoryRaceMap={raceMap}
-                    leaderboardCategories={leaderboardCats}
-                    onBrowseFullScreen={isMobile ? () => openSnapScroll("rating", person.id, "browse-button") : undefined}
-                    onRated={() => beginShapeHideExit(`rating:${person.id}`)}
-                    onRateRolledBack={() => {
-                      cancelHideExit(`rating:${person.id}`);
-                      votedSession.clear(`rating:${person.id}`);
-                    }}
-                    enableDiscussion
-                    showTypeCue
-                    feedLayout
-                    imagePriority={imagePriority ? "high" : "lazy"}
-                  />
+                  {pageInSlot("rating", entry.id, person, (shown, priority) => (
+                    <OverallRatingCard
+                      person={shown}
+                      onVisitProfile={() => {
+                        pinMixedFeedCard(entry.key);
+                        goPersonFromVote(shown.id, "vote-rating");
+                      }}
+                      onFilterCategory={handleCategoryPillFilter}
+                      categoryRaceMap={raceMap}
+                      leaderboardCategories={leaderboardCats}
+                      onBrowseFullScreen={isMobile ? () => openSnapScroll("rating", shown.id, "browse-button") : undefined}
+                      onRated={() => beginShapeHideExit(`rating:${shown.id}`)}
+                      onRateRolledBack={() => {
+                        cancelHideExit(`rating:${shown.id}`);
+                        votedSession.clear(`rating:${shown.id}`);
+                      }}
+                      enableDiscussion
+                      showTypeCue
+                      feedLayout
+                      imagePriority={priority ? "high" : "lazy"}
+                    />
+                  ))}
                 </HideExitCard>
               );
             }}

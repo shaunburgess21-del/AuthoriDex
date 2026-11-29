@@ -50,6 +50,7 @@ function MenuItems({
           type="button"
           className="flex items-center gap-2.5 w-full px-3 py-2.5 text-sm text-left rounded-md hover:bg-muted/60 transition-colors text-foreground"
           onClick={onChangeVote}
+          data-swipe-click-exempt="change"
           data-testid={changeVoteTestId}
         >
           <Pencil className="h-4 w-4 opacity-60 shrink-0" />
@@ -63,6 +64,7 @@ function MenuItems({
           disabled={removeVotePending}
           className="flex items-center gap-2.5 w-full px-3 py-2.5 text-sm text-left rounded-md hover:bg-muted/60 transition-colors text-red-600 dark:text-red-400 disabled:opacity-50 disabled:pointer-events-none"
           onClick={onRemoveVote}
+          data-swipe-click-exempt="remove"
           data-testid={removeVoteTestId}
         >
           <Trash2 className="h-4 w-4 opacity-60 shrink-0" />

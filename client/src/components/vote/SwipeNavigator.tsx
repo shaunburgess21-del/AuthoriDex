@@ -10,12 +10,16 @@ import {
 } from "react";
 import { animate, motion, useDragControls, useMotionValue, type PanInfo } from "framer-motion";
 import {
-  SWIPE_CLICK_SUPPRESS_MS,
   SWIPE_COMMIT_OFFSET_PX,
   SWIPE_COMMIT_VELOCITY_PX_PER_S,
+  armSwipeClickSuppress,
   claimPointerAxis,
+  elementSwipeClickRole,
   pointerStartsInScreenEdge,
+  pointerTargetYieldsPagingSwipe,
   pointerTargetYieldsSwipeNav,
+  shouldSuppressPostSwipeClick,
+  swipeClickSuppressedUntil,
   swipeCommitDirection,
   type SwipeDirection,
 } from "@/components/vote/swipeGesture";
@@ -320,10 +324,12 @@ const PagingSwipeSurface = forwardRef<SwipeNavigatorHandle, SwipeNavigatorProps>
       const node = rootRef.current;
       if (!node) return;
       const swallow = (event: Event) => {
-        if (performance.now() < suppressUntil.current) {
-          event.preventDefault();
-          event.stopPropagation();
+        const until = Math.max(suppressUntil.current, swipeClickSuppressedUntil());
+        if (!shouldSuppressPostSwipeClick(elementSwipeClickRole(event.target), performance.now(), until)) {
+          return;
         }
+        event.preventDefault();
+        event.stopPropagation();
       };
       node.addEventListener("click", swallow, true);
       return () => node.removeEventListener("click", swallow, true);
@@ -383,7 +389,7 @@ const PagingSwipeSurface = forwardRef<SwipeNavigatorHandle, SwipeNavigatorProps>
           }
           const target = direction === "left" ? -width : width;
           setActive(true);
-          suppressUntil.current = performance.now() + SWIPE_CLICK_SUPPRESS_MS;
+          suppressUntil.current = armSwipeClickSuppress(performance.now());
           runAnimation(target, () => {
             if (direction === "left") onSwipeLeft();
             else onSwipeRight();
@@ -448,7 +454,7 @@ const PagingSwipeSurface = forwardRef<SwipeNavigatorHandle, SwipeNavigatorProps>
           if (claim !== "horizontal") return;
           track.locked = true;
           setActive(true);
-          suppressUntil.current = performance.now() + SWIPE_CLICK_SUPPRESS_MS;
+          suppressUntil.current = armSwipeClickSuppress(performance.now());
           onHorizontalIntent?.(dx < 0 ? "left" : "right");
           window.addEventListener("touchmove", preventTouch, { passive: false });
         }
@@ -474,6 +480,8 @@ const PagingSwipeSurface = forwardRef<SwipeNavigatorHandle, SwipeNavigatorProps>
         trackRef.current = null;
         detach();
         if (!locked) return;
+        // The window starts again at release, so a slow drag still covers the click.
+        suppressUntil.current = armSwipeClickSuppress(performance.now());
         finishLocked(dx, vx);
       };
 
@@ -482,7 +490,7 @@ const PagingSwipeSurface = forwardRef<SwipeNavigatorHandle, SwipeNavigatorProps>
         const viewportX = event.clientX - visualViewportOffsetLeft();
         if (pointerStartsInScreenEdge(viewportX, visualViewportWidth(), edgeInsetPx)) return;
         if (canStart && !canStart(event.clientX)) return;
-        if (pointerTargetYieldsSwipeNav(event.target, node, ignoreSelector)) return;
+        if (pointerTargetYieldsPagingSwipe(event.target, node, ignoreSelector)) return;
         if (trackRef.current) return;
         // Drop a peek or intro slide so the finger owns the card, but do not
         // preventDefault or capture the pointer. A vertical move stays a scroll.

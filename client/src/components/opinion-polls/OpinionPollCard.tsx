@@ -23,6 +23,8 @@ import { cn } from "@/lib/utils";
 import { OpinionPollGalleryOption } from "@/components/opinion-polls/OpinionPollGalleryOption";
 import { CardCommentsFocusOverlay } from "@/components/comments/CardComments";
 import { sortOpinionPollOptionsForCard } from "@/lib/opinionPollOptions";
+import { useResolvedCardVote } from "@/lib/cardVoteSync";
+import { useWarmImage } from "@/lib/warmImage";
 import { CardVoteCount, DiscussionButton } from "@/components/comments/DiscussionButton";
 import { ImageLightbox } from "@/components/ImageLightbox";
 import { useSupabaseUrl } from "@/lib/imageResolver";
@@ -107,7 +109,7 @@ export function OpinionPollCard({
   imageLoading?: "eager" | "lazy";
 }) {
   const [, setLocation] = useLocation();
-  const [voted, setVoted] = useState<string | null>(poll.userVote || null);
+  const [voted, setVoted] = useResolvedCardVote<string | null>(String(poll.id), poll.userVote ?? null);
   const [discussionOpen, setDiscussionOpen] = useState(false);
   const [changeDialogOpen, setChangeDialogOpen] = useState(false);
   const [pendingOption, setPendingOption] = useState<{ id: string; name: string } | null>(null);
@@ -115,6 +117,12 @@ export function OpinionPollCard({
   const [optionsDrawerOpen, setOptionsDrawerOpen] = useState(false);
   const [optionsViewMode, setOptionsViewMode] = useState<OptionsViewMode>("list");
   const [feedExpanded, setFeedExpanded] = useState(false);
+  const [expandedFor, setExpandedFor] = useState(String(poll.id));
+  if (expandedFor !== String(poll.id)) {
+    setExpandedFor(String(poll.id));
+    setFeedExpanded(false);
+  }
+  const listExpanded = expandedFor === String(poll.id) ? feedExpanded : false;
   const [galleryScrollTargetId, setGalleryScrollTargetId] = useState<string | null>(null);
   const galleryOptionRefs = useRef<Record<string, HTMLDivElement | null>>({});
   const [pendingChangeOption, setPendingChangeOption] = useState<typeof options[number] | null>(null);
@@ -124,19 +132,19 @@ export function OpinionPollCard({
     poll.slug,
     supabaseUrl,
   );
+  useWarmImage(
+    headerImageSrc ? getDisplayImageUrl(headerImageSrc, { width: 200 }) : null,
+    imageLoading === "eager",
+  );
   const options = poll.options || [];
   // Once the user has voted, sort options by leader -> trailing so positions
   // update dynamically as votes come in. Pre-vote we keep the authored
   // orderIndex so we don't telegraph popular picks before voting.
   const displayOptions = sortOpinionPollOptionsForCard(options, voted);
-  const previewCount = feedLayout && feedExpanded ? displayOptions.length : OPINION_POLL_PREVIEW_COUNT;
+  const previewCount = feedLayout && listExpanded ? displayOptions.length : OPINION_POLL_PREVIEW_COUNT;
   const visibleOptions = displayOptions.slice(0, previewCount);
   const remainingCount = Math.max(0, options.length - visibleOptions.length);
   const categoryKey = poll.category ?? "";
-
-  useEffect(() => {
-    setVoted(poll.userVote ?? null);
-  }, [poll.userVote]);
 
   useEffect(() => {
     if (!optionsDrawerOpen && pendingChangeOption) {
@@ -406,7 +414,10 @@ export function OpinionPollCard({
 
         <div className={feedLayout ? "mt-auto flex min-h-0 flex-1 flex-col justify-end" : undefined}>
         {!hasVoted ? (
-          <div className={cn("space-y-1.5", feedLayout && feedExpanded && "min-h-0 flex-1 overflow-y-auto md:max-h-full")}>
+          <div
+            className={cn("space-y-1.5", feedLayout && listExpanded && "min-h-0 flex-1 overflow-y-auto md:max-h-full")}
+            data-swipe-scroll={feedLayout && listExpanded ? "" : undefined}
+          >
             {visibleOptions.map((option, idx) => {
               const orderLabel = (option.orderIndex ?? idx) + 1;
               return (
@@ -426,7 +437,10 @@ export function OpinionPollCard({
             })}
           </div>
         ) : (
-          <div className={cn("space-y-1.5", feedLayout && feedExpanded && "min-h-0 flex-1 overflow-y-auto md:max-h-full")}>
+          <div
+            className={cn("space-y-1.5", feedLayout && listExpanded && "min-h-0 flex-1 overflow-y-auto md:max-h-full")}
+            data-swipe-scroll={feedLayout && listExpanded ? "" : undefined}
+          >
             {visibleOptions.map((option, idx) => {
               const isSelected = voted === option.id;
               const percent = totalVotes > 0 ? Math.round(((option.votes ?? 0) / totalVotes) * 100) : 0;
@@ -474,14 +488,14 @@ export function OpinionPollCard({
           </div>
         )}
 
-        {feedLayout && (remainingCount > 0 || feedExpanded) && options.length > OPINION_POLL_PREVIEW_COUNT && (
+        {feedLayout && (remainingCount > 0 || listExpanded) && options.length > OPINION_POLL_PREVIEW_COUNT && (
           <button
             type="button"
             onClick={() => setFeedExpanded((open) => !open)}
             className="mt-1.5 shrink-0 self-center text-xs font-medium text-cyan-600 hover:underline dark:text-cyan-400"
             data-testid={`link-more-options-${poll.id}`}
           >
-            {feedExpanded ? "Show less" : `+${remainingCount} more`}
+            {listExpanded ? "Show less" : `+${remainingCount} more`}
           </button>
         )}
         </div>

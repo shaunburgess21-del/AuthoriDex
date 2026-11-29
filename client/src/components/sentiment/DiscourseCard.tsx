@@ -25,6 +25,9 @@ import {
 } from "@/lib/sentimentPollVoteDisplay";
 import { sentimentPollVoteKey } from "@shared/lib/sentiment-poll-vote-target";
 import { toastUnhandledSentimentVoteError } from "@/lib/sentimentVoteFailure";
+import { blockSwipeVoteClick } from "@/components/vote/swipeGesture";
+import { useResolvedCardVote } from "@/lib/cardVoteSync";
+import { useWarmImage } from "@/lib/warmImage";
 
 type SentimentChoice = "agree" | "neutral" | "disagree";
 
@@ -125,7 +128,10 @@ export function DiscourseCard({
   /** Set by the mixed feed so off-screen cards stay lazy. */
   imageLoading?: "eager" | "lazy";
 }) {
-  const [voted, setVoted] = useState<'agree' | 'neutral' | 'disagree' | null>(topic.userVote || null);
+  const [voted, setVoted] = useResolvedCardVote<'agree' | 'neutral' | 'disagree' | null>(
+    String(topic.id),
+    topic.userVote ?? null,
+  );
   const [expandedImage, setExpandedImage] = useState<string | null>(null);
   const [discussionOpen, setDiscussionOpen] = useState(false);
   // Blank slugs still have an id. Comments and the detail page resolve either key.
@@ -149,18 +155,20 @@ export function DiscourseCard({
         }
       : null;
 
-  useEffect(() => {
-    setVoted(topic.userVote ?? null);
-  }, [topic.userVote]);
-
   const imgSources = [topic.personAvatar, topic.imageUrl].filter(Boolean) as string[];
   const [imgIdx, setImgIdx] = useState(0);
+  const [imgFor, setImgFor] = useState(String(topic.id));
+  if (imgFor !== String(topic.id)) {
+    setImgFor(String(topic.id));
+    setImgIdx(0);
+  }
 
   useEffect(() => {
     setImgIdx(0);
   }, [topic.id, topic.imageUrl, topic.personAvatar]);
 
-  const currentImgSrc = imgSources[imgIdx] ?? null;
+  const currentImgSrc = (imgFor === String(topic.id) ? imgSources[imgIdx] : imgSources[0]) ?? null;
+  useWarmImage(currentImgSrc, imageLoading === "eager");
 
   const handleImgError = () => {
     if (imgIdx + 1 < imgSources.length) {
@@ -289,24 +297,36 @@ export function DiscourseCard({
       {!voted ? (
         <div className={`flex flex-col gap-3 mt-auto ${feedLayout ? "shrink-0" : ""}`}>
           <button
-            onClick={() => handleVote('agree')}
+            onClick={(event) => {
+              if (blockSwipeVoteClick(event)) return;
+              void handleVote('agree');
+            }}
             className="w-full flex items-center justify-center gap-3 px-4 py-3.5 md:py-2.5 rounded-md bg-[#00C853]/10 border border-[#00C853]/50 text-[#00C853] text-sm font-medium transition-all duration-300 hover:border-[#00C853]/80 hover:bg-[#00C853]/20"
+            data-swipe-vote=""
             data-testid={`button-agree-${topic.id}`}
           >
             <ThumbsUp className="h-4 w-4 shrink-0" />
             <span>{getSentimentPollChoiceLabel("agree")}</span>
           </button>
           <button
-            onClick={() => handleVote('neutral')}
+            onClick={(event) => {
+              if (blockSwipeVoteClick(event)) return;
+              void handleVote('neutral');
+            }}
             className="w-full flex items-center justify-center gap-3 px-4 py-3.5 md:py-2.5 rounded-md bg-muted/40 border border-border text-foreground dark:bg-white/5 dark:border-white/40 dark:text-white text-sm font-medium transition-all duration-300 hover:border-foreground/40 hover:bg-muted/60 dark:hover:border-white/80 dark:hover:bg-white/15"
+            data-swipe-vote=""
             data-testid={`button-neutral-${topic.id}`}
           >
             <Minus className="h-4 w-4 shrink-0" />
             <span>{getSentimentPollChoiceLabel("neutral")}</span>
           </button>
           <button
-            onClick={() => handleVote('disagree')}
+            onClick={(event) => {
+              if (blockSwipeVoteClick(event)) return;
+              void handleVote('disagree');
+            }}
             className="w-full flex items-center justify-center gap-3 px-4 py-3.5 md:py-2.5 rounded-md bg-[#FF0000]/10 border border-[#FF0000]/50 text-[#FF0000] text-sm font-medium transition-all duration-300 hover:border-[#FF0000]/80 hover:bg-[#FF0000]/20"
+            data-swipe-vote=""
             data-testid={`button-disagree-${topic.id}`}
           >
             <ThumbsDown className="h-4 w-4 shrink-0" />

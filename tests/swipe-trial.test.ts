@@ -1,17 +1,21 @@
 import test from "node:test";
 import assert from "node:assert/strict";
+import { readFileSync } from "node:fs";
 
 import {
   SWIPE_TRIAL_STORAGE_KEY,
   buildSameCategoryMatchupQueue,
   categoryFilterPrimaryId,
+  firstSwipableFeedKey,
   firstSwipableMatchupId,
   isSwipeTrialGateOpen,
   matchupMatchesCanonicalCategory,
+  nearbyFeedCardIds,
   nearbyFeedMatchupIds,
   readSwipeTrialOverride,
   reconcileSwipeQueueIndex,
   stepSwipeQueueIndex,
+  swipeTipPhase,
   type CategoryIdResolver,
   type SwipeTrialMatchup,
   type SwipeTrialStorage,
@@ -46,8 +50,9 @@ function card(
   id: string,
   category: string | null,
   secondary: string[] = [],
+  kind?: string,
 ): SwipeTrialMatchup {
-  return { id, category, secondaryCategories: secondary };
+  return { id, kind, category, secondaryCategories: secondary };
 }
 
 test("preview override stays off until it is explicitly set", () => {
@@ -221,6 +226,120 @@ test("rebuilding the queue keeps the card under the finger", () => {
   assert.equal(reconcileSwipeQueueIndex(["a", "c"], "b", 1), 1);
   assert.equal(reconcileSwipeQueueIndex(["a"], "b", 4), 0);
   assert.equal(reconcileSwipeQueueIndex([], "b", 2), 0);
+});
+
+test("a queue stays in one kind and one primary category, and nearby exclusion is per kind", () => {
+  const feed = [
+    { kind: "sentiment", id: "s-anchor" },
+    { kind: "matchup", id: "m-same" },
+    { kind: "opinion", id: "o-same" },
+    { kind: "sentiment", id: "s-near" },
+    { kind: "rating", id: "r-same" },
+    { kind: "sentiment", id: "s-far" },
+    { kind: "sentiment", id: "s-anchor" },
+  ];
+  const nearby = nearbyFeedCardIds(feed, "sentiment", "s-anchor", 4);
+  assert.equal(nearby.has("s-anchor"), false);
+  assert.equal(nearby.has("s-near"), true);
+  assert.equal(nearby.has("m-same"), false);
+  assert.equal(nearby.has("o-same"), false);
+  assert.equal(nearby.has("r-same"), false);
+  assert.equal(nearby.has("s-far"), false);
+  assert.deepEqual(nearbyFeedCardIds(feed, "missing", "s-anchor"), new Set());
+
+  const items = [
+    card("s-anchor", "music", ["sports"], "sentiment"),
+    card("s-anchor", "music", [], "sentiment"),
+    card("m-same", "music", [], "matchup"),
+    card("o-same", "music", [], "opinion"),
+    card("s-near", "music", [], "sentiment"),
+    card("s-secondary", "food", ["music"], "sentiment"),
+    card("s-other", "sports", [], "sentiment"),
+    card("r-same", "music", [], "rating"),
+    card("s-far", "Music", [], "sentiment"),
+  ];
+  const queue = buildSameCategoryMatchupQueue(items, "s-anchor", resolve, {
+    kind: "sentiment",
+    excludeIds: nearby,
+  });
+  assert.deepEqual(queue.map((item) => item.id), ["s-anchor", "s-far"]);
+  assert.equal(queue.filter((item) => item.id === "s-anchor").length, 1);
+  assert.equal(queue.some((item) => item.kind !== "sentiment"), false);
+
+  const withSelfExcluded = buildSameCategoryMatchupQueue(items, "s-anchor", resolve, {
+    kind: "sentiment",
+    excludeIds: new Set(["s-anchor", "s-far"]),
+  });
+  assert.equal(withSelfExcluded.filter((item) => item.id === "s-anchor").length, 1);
+  assert.equal(withSelfExcluded.some((item) => item.id === "s-far"), false);
+  assert.equal(withSelfExcluded.some((item) => item.id === "s-near"), true);
+});
+
+test("the shared tip follows the first card of any kind that can page", () => {
+  const fillers = Array.from({ length: 9 }, (_, index) => ({ kind: "rating", id: `pad-${index}` }));
+  const feed = [
+    { kind: "matchup", id: "solo" },
+    { kind: "sentiment", id: "s1" },
+    ...fillers,
+    { kind: "sentiment", id: "s2" },
+  ];
+  const byKind: Record<string, SwipeTrialMatchup[]> = {
+    matchup: [card("solo", "tech", [], "matchup")],
+    sentiment: [card("s1", "music", [], "sentiment"), card("s2", "music", [], "sentiment")],
+    opinion: [],
+    rating: fillers.map((entry) => card(entry.id, "music", [], "rating")),
+  };
+  assert.equal(
+    firstSwipableFeedKey(feed, (kind) => byKind[kind] ?? [], resolve, {
+      excludeIdsFor: (kind, id) => nearbyFeedCardIds(feed, kind, id, 8),
+    }),
+    "sentiment:s1",
+  );
+  assert.equal(firstSwipableFeedKey([], () => [], resolve), null);
+});
+
+test("the phone All feed pages every vote kind, and later sections do not", () => {
+  const vote = readFileSync(new URL("../client/src/pages/VotePage.tsx", import.meta.url), "utf8");
+  const mixedStart = vote.indexOf("<VoteMixedFeed");
+  const mixedEnd = vote.indexOf("{showDesktopAllSections && overallRatingSection}");
+  assert.ok(mixedStart > 0 && mixedEnd > mixedStart);
+  const mixed = vote.slice(mixedStart, mixedEnd);
+  for (const kind of ["matchup", "sentiment", "opinion", "rating"]) {
+    assert.match(mixed, new RegExp(`pageInSlot\\("${kind}"`));
+  }
+  assert.equal(vote.slice(mixedEnd).includes("pageInSlot("), false);
+  assert.equal(vote.slice(0, mixedStart).includes("<MatchupCategorySwipe"), false);
+  assert.equal(vote.slice(mixedEnd).includes("<MatchupCategorySwipe"), false);
+});
+
+test("each paged card is keyed by its own id so the neighbour is not the previous instance", () => {
+  const pager = readFileSync(new URL("../client/src/components/vote/MatchupCategorySwipe.tsx", import.meta.url), "utf8");
+  assert.match(pager, /key=\{shown\.id\}/);
+  assert.match(pager, /key=\{previous\.id\}/);
+  assert.match(pager, /key=\{next\.id\}/);
+  assert.match(pager, /renderItem\(previous, \{ priority: true \}\)/);
+  assert.match(pager, /renderItem\(next, \{ priority: true \}\)/);
+});
+
+test("the swipe hint shows once for mouse or touch, waits out the VS tip, and stays off after a swipe or the tour", () => {
+  const ready = {
+    offerNudge: true,
+    paging: true,
+    inView: true,
+    seen: false,
+    swipeStarted: false,
+    tourActive: false,
+    vsTipVisible: false,
+  };
+  assert.equal(swipeTipPhase(ready), "show");
+  assert.equal(swipeTipPhase({ ...ready, vsTipVisible: true }), "wait");
+  assert.equal(swipeTipPhase({ ...ready, inView: false }), "wait");
+  assert.equal(swipeTipPhase({ ...ready, seen: true }), "skip");
+  assert.equal(swipeTipPhase({ ...ready, swipeStarted: true }), "skip");
+  assert.equal(swipeTipPhase({ ...ready, swipeStarted: true, vsTipVisible: true }), "skip");
+  assert.equal(swipeTipPhase({ ...ready, tourActive: true }), "skip");
+  assert.equal(swipeTipPhase({ ...ready, offerNudge: false }), "skip");
+  assert.equal(swipeTipPhase({ ...ready, paging: false }), "skip");
 });
 
 test("a queue of one does not page, and a queue of two rubber-bands at both ends", () => {

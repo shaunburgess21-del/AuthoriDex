@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState } from "react";
+import { useEffect, useState } from "react";
 import { Card } from "@/components/ui/card";
 import { Button } from "@/components/ui/button";
 import { PersonAvatar } from "@/components/PersonAvatar";
@@ -29,6 +29,8 @@ import {
   snapshotOverallRatings,
 } from "@/lib/overallRatingDistribution";
 import { CrowdLine } from "@/components/vote/CrowdLine";
+import { blockSwipeVoteClick } from "@/components/vote/swipeGesture";
+import { useResolvedCardVote } from "@/lib/cardVoteSync";
 import { ratingCrowdLine } from "@/lib/crowdLine";
 
 const ZONE_LABELS = ["Hate", "Dislike", "Neutral", "Like", "Love"] as const;
@@ -103,40 +105,29 @@ export function OverallRatingCard({
   feedLayout = false,
   imagePriority = "lazy",
 }: OverallRatingCardProps) {
-  const [submittedRating, setSubmittedRating] = useState<number | null>(() =>
-    readSavedRating(person.id, person.userApprovalRating ?? null),
-  );
+  const savedRating = readSavedRating(person.id, person.userApprovalRating ?? null);
+  const [submittedRating, setSubmittedRating] = useResolvedCardVote<number | null>(person.id, savedRating);
+  const [seenSavedRating, setSeenSavedRating] = useState(savedRating);
+  if (seenSavedRating !== savedRating) {
+    setSeenSavedRating(savedRating);
+  }
   const [discussionOpen, setDiscussionOpen] = useState(false);
-  const [selectedRating, setSelectedRating] = useState<number | null>(null);
-  const [isChanging, setIsChanging] = useState(false);
+  const [ratingUi, setRatingUi] = useState({ id: person.id, selected: null as number | null, changing: false });
+  if (ratingUi.id !== person.id || (seenSavedRating !== savedRating && ratingUi.changing)) {
+    setRatingUi({ id: person.id, selected: ratingUi.id === person.id ? ratingUi.selected : null, changing: false });
+  }
+  const selectedRating = ratingUi.id === person.id ? ratingUi.selected : null;
+  const isChanging = ratingUi.id === person.id ? ratingUi.changing : false;
+  const setSelectedRating = (selected: number | null) => {
+    setRatingUi((ui) => ({ ...ui, id: person.id, selected }));
+  };
+  const setIsChanging = (changing: boolean) => {
+    setRatingUi((ui) => ({ ...ui, id: person.id, changing }));
+  };
   const queryClient = useQueryClient();
   const [, setLocation] = useLocation();
   const { user } = useAuth();
   const budget = useAnonBudget();
-
-  // Mirror server state across card instances (grid / snap / overlay / profile
-  // widget): when a refetch delivers a new userApprovalRating, adopt it. Only
-  // reacts to prop *changes* so the local "Change" flow isn't clobbered on
-  // unrelated re-renders.
-  const prevUserRatingRef = useRef<number | null>(person.userApprovalRating ?? null);
-  useEffect(() => {
-    const incoming = person.userApprovalRating ?? null;
-    if (prevUserRatingRef.current !== incoming) {
-      prevUserRatingRef.current = incoming;
-      setSubmittedRating(incoming);
-      setIsChanging(false);
-    }
-  }, [person.userApprovalRating]);
-
-  // Anon (and pre-refetch) fallback: the profile widget persists the last
-  // submitted rating in localStorage under this same key. First paint already
-  // reads it via useState; this covers person/user identity changes.
-  // A missing key must clear the card — account switches wipe that storage
-  // so a new login does not keep the previous viewer's rating.
-  useEffect(() => {
-    if (person.userApprovalRating != null) return;
-    setSubmittedRating(readSavedRating(person.id, null));
-  }, [person.id, user?.id, person.userApprovalRating]);
 
   // Same-page sync with the profile widget / other card instances.
   useEffect(() => {
@@ -384,8 +375,12 @@ export function OverallRatingCard({
                 <button
                   key={label}
                   type="button"
-                  onClick={() => setSelectedRating(index + 1)}
+                  onClick={(event) => {
+                    if (blockSwipeVoteClick(event)) return;
+                    setSelectedRating(index + 1);
+                  }}
                   disabled={isPending}
+                  data-swipe-vote=""
                   className={`relative py-1.5 rounded-md border text-[10px] sm:text-[11px] font-medium transition-all duration-200 outline-none focus-visible:ring-2 focus-visible:ring-primary/50 ${
                     isActive
                       ? "bg-card text-foreground scale-[1.05]"
@@ -408,10 +403,14 @@ export function OverallRatingCard({
                 <div
                   key={value}
                   className="flex flex-col items-center cursor-pointer outline-none"
-                  onClick={() => !isPending && setSelectedRating(value)}
+                  onClick={(event) => {
+                    if (blockSwipeVoteClick(event)) return;
+                    if (!isPending) setSelectedRating(value);
+                  }}
                   tabIndex={0}
                   role="button"
                   aria-label={`Select ${value} out of 5 - ${ZONE_LABELS[value - 1]}`}
+                  data-swipe-vote=""
                   data-testid={`segment-${value}-${person.id}`}
                   onKeyDown={(e) => {
                     if (e.key === "Enter" || e.key === " ") {
@@ -458,9 +457,13 @@ export function OverallRatingCard({
           </div>
           <Button
             type="button"
-            onClick={handleSubmit}
+            onClick={(event) => {
+              if (blockSwipeVoteClick(event)) return;
+              handleSubmit(event);
+            }}
             disabled={!selectedRating || isPending}
             className="w-full bg-gradient-to-r from-blue-600 to-blue-500 border-blue-400/30 text-white shadow-lg shadow-blue-500/20"
+            data-swipe-vote=""
             data-testid={`button-submit-rating-${person.id}`}
           >
             {isPending ? (
@@ -531,6 +534,7 @@ export function OverallRatingCard({
                 size="sm"
                 onClick={handleChangeVote}
                 className="text-xs text-muted-foreground"
+                data-swipe-click-exempt="change"
                 data-testid={`button-change-rating-${person.id}`}
               >
                 Change

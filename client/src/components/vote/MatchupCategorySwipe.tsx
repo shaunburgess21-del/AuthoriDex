@@ -16,6 +16,7 @@ import {
 import { SWIPE_EDGE_INSET_PX, type SwipeDirection } from "@/components/vote/swipeGesture";
 import { isDiscussionShellOpen } from "@/lib/discussionShell";
 import { logFunnelEvent } from "@/lib/funnelTelemetry";
+import { VOTE_FEED_CUE_LABELS, type VoteFeedKind } from "@/lib/voteMixedFeed";
 import { useWelcomeTourActive } from "@/lib/welcomeTour";
 import {
   buildSameCategoryMatchupQueue,
@@ -24,6 +25,7 @@ import {
   primaryCanonicalId,
   reconcileSwipeQueueIndex,
   stepSwipeQueueIndex,
+  swipeTipPhase,
   type MatchupQueueOptions,
   type SwipeTrialMatchup,
   type SwipeTrialStorage,
@@ -35,11 +37,33 @@ const PEEK_DELAY_MS = 700;
 const NUDGE_DISMISS_MS = 5000;
 const SLOT_MEMORY_LIMIT = 80;
 
+/** One tip for the whole feed, whichever card kind shows it first. */
+const SHARED_SWIPE_TIP = {
+  title: "Swipe for more",
+  body: "Left or right shows another card of this type in the same category. The rest of the list stays put.",
+};
+
 const slotMemory = new Map<string, string>();
 let slotMemoryFilter = "";
 let discoveryPeekClaim: string | null = null;
 let discoveryPeekDone = false;
 let nudgeShownLogged = false;
+/** A swipe already happened this page load. The hint must not appear afterwards. */
+let swipeTipBlocked = false;
+const SWIPE_TIP_BLOCK_EVENT = "voxdex-swipe-tip-block";
+
+function blockSwipeTip(): void {
+  if (swipeTipBlocked) return;
+  swipeTipBlocked = true;
+  markSwipeTrialNudgeSeen(browserStorage());
+  if (typeof window !== "undefined") {
+    window.dispatchEvent(new Event(SWIPE_TIP_BLOCK_EVENT));
+  }
+}
+
+function slotMemoryKey(kind: string, anchorId: string): string {
+  return `${kind}:${anchorId}`;
+}
 
 /** A category, search, or eye-filter change drops paged cards from the previous list. */
 function syncSlotMemoryFilter(filterKey: string): void {
@@ -48,10 +72,11 @@ function syncSlotMemoryFilter(filterKey: string): void {
   slotMemoryFilter = filterKey;
 }
 
-function rememberSlot(anchorId: string, matchupId: string): void {
-  if (!anchorId || !matchupId) return;
-  if (slotMemory.has(anchorId)) slotMemory.delete(anchorId);
-  slotMemory.set(anchorId, matchupId);
+function rememberSlot(kind: string, anchorId: string, cardId: string): void {
+  const key = slotMemoryKey(kind, anchorId);
+  if (!anchorId || !cardId) return;
+  if (slotMemory.has(key)) slotMemory.delete(key);
+  slotMemory.set(key, cardId);
   while (slotMemory.size > SLOT_MEMORY_LIMIT) {
     const oldest = slotMemory.keys().next().value;
     if (oldest == null) break;
@@ -72,8 +97,8 @@ function browserStorage(): SwipeTrialStorage | null {
   }
 }
 
-function startingIndex(ids: readonly string[], anchorId: string): number {
-  const remembered = slotMemory.get(anchorId);
+function startingIndex(kind: string, ids: readonly string[], anchorId: string): number {
+  const remembered = slotMemory.get(slotMemoryKey(kind, anchorId));
   if (remembered) {
     const found = ids.indexOf(remembered);
     if (found >= 0) return found;
@@ -83,6 +108,7 @@ function startingIndex(ids: readonly string[], anchorId: string): number {
 }
 
 export function MatchupCategorySwipe<T extends SwipeTrialMatchup>({
+  kind = "matchup",
   anchorId,
   items,
   resolveCanonicalId,
@@ -97,12 +123,14 @@ export function MatchupCategorySwipe<T extends SwipeTrialMatchup>({
   excludeIds = null,
   renderItem,
 }: {
+  /** Same-kind queue. Head-to-head stays the default so existing callers keep their copy. */
+  kind?: VoteFeedKind;
   anchorId: string;
   /** Already filtered (hidden, country, Not voted / eye, search, category). */
   items: readonly T[];
   resolveCanonicalId: (stored: string | null | undefined) => string;
   gesturesEnabled: boolean;
-  /** This slot may show the one-time tip. Only the first swipable card should. */
+  /** This slot may show the one shared tip. Only the first swipable card of any kind should. */
   offerNudge: boolean;
   native: boolean;
   override: boolean;
@@ -116,8 +144,8 @@ export function MatchupCategorySwipe<T extends SwipeTrialMatchup>({
 }) {
   syncSlotMemoryFilter(filterKey);
   const queueOptions = useMemo<MatchupQueueOptions>(
-    () => ({ restrictToPrimaryId, excludeIds }),
-    [excludeIds, restrictToPrimaryId],
+    () => ({ restrictToPrimaryId, excludeIds, kind }),
+    [excludeIds, kind, restrictToPrimaryId],
   );
   const liveQueue = useMemo(
     () => buildSameCategoryMatchupQueue(items, anchorId, resolveCanonicalId, queueOptions),
@@ -125,7 +153,7 @@ export function MatchupCategorySwipe<T extends SwipeTrialMatchup>({
   );
   const liveSignature = liveQueue.map((item) => item.id).join("\0");
   const [index, setIndex] = useState(() =>
-    startingIndex(liveQueue.map((item) => item.id), anchorId),
+    startingIndex(kind, liveQueue.map((item) => item.id), anchorId),
   );
   const [seenFilter, setSeenFilter] = useState(filterKey);
   const indexRef = useRef(index);
@@ -152,6 +180,9 @@ export function MatchupCategorySwipe<T extends SwipeTrialMatchup>({
   const safeIndex = queue.length === 0 ? 0 : Math.min(index, queue.length - 1);
   const shown = queue[safeIndex] ?? fallback;
   const categoryId = primaryCanonicalId(fallback.category, resolveCanonicalId) ?? "";
+  const kindLabel = VOTE_FEED_CUE_LABELS[kind];
+  const positionLabel = `${kindLabel} ${safeIndex + 1} of ${queue.length}`;
+  const slotKey = slotMemoryKey(kind, anchorId);
 
   useEffect(() => {
     if (draggingRef.current) return;
@@ -160,22 +191,22 @@ export function MatchupCategorySwipe<T extends SwipeTrialMatchup>({
     const id = ids[next];
     if (id) {
       displayedIdRef.current = id;
-      rememberSlot(anchorId, id);
+      rememberSlot(kind, anchorId, id);
     }
     indexRef.current = next;
     setIndex((current) => (current === next ? current : next));
-  }, [anchorId, liveSignature, liveQueue]);
+  }, [anchorId, kind, liveSignature, liveQueue]);
 
   const sourceMeta = useCallback(
     (extra?: Record<string, unknown>) => ({
       native,
       override,
-      type: "matchup",
+      type: kind,
       category: categoryId,
       queueSize: queue.length,
       ...extra,
     }),
-    [categoryId, native, override, queue.length],
+    [categoryId, kind, native, override, queue.length],
   );
 
   const settleOn = useCallback(
@@ -184,10 +215,10 @@ export function MatchupCategorySwipe<T extends SwipeTrialMatchup>({
       if (!id) return;
       displayedIdRef.current = id;
       indexRef.current = nextIndex;
-      rememberSlot(anchorId, id);
+      rememberSlot(kind, anchorId, id);
       setIndex(nextIndex);
     },
-    [anchorId],
+    [anchorId, kind],
   );
 
   const releaseGesture = useCallback(() => {
@@ -197,11 +228,11 @@ export function MatchupCategorySwipe<T extends SwipeTrialMatchup>({
     const id = ids[next];
     if (id) {
       displayedIdRef.current = id;
-      rememberSlot(anchorId, id);
+      rememberSlot(kind, anchorId, id);
     }
     indexRef.current = next;
     setIndex(next);
-  }, [anchorId]);
+  }, [anchorId, kind]);
 
   const onGestureActiveChange = useCallback(
     (active: boolean) => {
@@ -238,6 +269,7 @@ export function MatchupCategorySwipe<T extends SwipeTrialMatchup>({
     const fromIndex = indexRef.current;
     const step = stepSwipeQueueIndex(fromIndex, source.length, "left");
     if (step.type !== "page") return;
+    blockSwipeTip();
     logCommitted("left", fromIndex, step.index);
     settleOn(step.index, source);
   }, [logCommitted, settleOn]);
@@ -247,6 +279,7 @@ export function MatchupCategorySwipe<T extends SwipeTrialMatchup>({
     const fromIndex = indexRef.current;
     const step = stepSwipeQueueIndex(fromIndex, source.length, "right");
     if (step.type !== "page") return;
+    blockSwipeTip();
     logCommitted("right", fromIndex, step.index);
     settleOn(step.index, source);
   }, [logCommitted, settleOn]);
@@ -264,6 +297,7 @@ export function MatchupCategorySwipe<T extends SwipeTrialMatchup>({
 
   const onHorizontalIntent = useCallback(
     (direction: SwipeDirection) => {
+      blockSwipeTip();
       if (tipOpenRef.current) dismissTipRef.current("swipe");
       logFunnelEvent(
         "swipe_trial_swipe_started",
@@ -298,6 +332,7 @@ export function MatchupCategorySwipe<T extends SwipeTrialMatchup>({
 
   useLayoutEffect(() => {
     const page = pageRef.current;
+    if (page) page.inert = false;
     if (!page || !paging) return;
     const apply = () => {
       const next = page.offsetHeight;
@@ -314,46 +349,87 @@ export function MatchupCategorySwipe<T extends SwipeTrialMatchup>({
     if (!node || !paging) return;
     const observer = new IntersectionObserver(
       ([entry]) => {
-        setInView(Boolean(entry?.isIntersecting && entry.intersectionRatio >= 0.45));
+        setInView(Boolean(entry?.isIntersecting));
       },
-      { threshold: [0, 0.45, 1] },
+      { threshold: [0, 0.15, 0.45] },
     );
     observer.observe(node);
     return () => observer.disconnect();
   }, [paging]);
 
   useEffect(() => {
-    if (!paging || !inView || !hasNext) return;
+    if (!paging || !inView || !hasNext || discoveryPeekDone) return;
     const id = displayedId;
     if (peekedFor.current.has(id)) return;
-    const afterSwipe = justSwipedRef.current;
-    if (!afterSwipe) {
-      if (discoveryPeekDone) return;
-      if (discoveryPeekClaim && discoveryPeekClaim !== anchorId) return;
-      discoveryPeekClaim = anchorId;
-    }
+    if (discoveryPeekClaim && discoveryPeekClaim !== slotKey) return;
+    discoveryPeekClaim = slotKey;
     const timer = window.setTimeout(() => {
-      if (draggingRef.current) return;
+      if (draggingRef.current || discoveryPeekDone) return;
       peekedFor.current.add(id);
-      if (!afterSwipe) discoveryPeekDone = true;
+      discoveryPeekDone = true;
       justSwipedRef.current = false;
       swipeRef.current?.peekNext();
     }, PEEK_DELAY_MS);
     return () => {
       window.clearTimeout(timer);
-      if (discoveryPeekClaim === anchorId && !discoveryPeekDone) discoveryPeekClaim = null;
+      if (discoveryPeekClaim === slotKey && !discoveryPeekDone) discoveryPeekClaim = null;
     };
-  }, [anchorId, displayedId, hasNext, inView, paging]);
+  }, [displayedId, hasNext, inView, paging, slotKey]);
 
   useEffect(() => {
-    if (!offerNudge || !paging || !inView || tipOpen) return;
-    if (hasSeenSwipeTrialNudge(browserStorage())) return;
-    const timer = window.setTimeout(() => {
-      if (hasSeenSwipeTrialNudge(browserStorage())) return;
-      setTipOpen(true);
-    }, PEEK_DELAY_MS);
-    return () => window.clearTimeout(timer);
-  }, [inView, offerNudge, paging, tipOpen]);
+    if (tipOpen) return;
+    const openedAt = performance.now();
+    let sawVsTip = false;
+    let timer = 0;
+    const vsTipBlocking = () => {
+      const frame = frameRef.current;
+      const labelVisible = Boolean(frame?.querySelector("[data-vs-hesitation]"));
+      if (labelVisible) sawVsTip = true;
+      const hasVsButton = Boolean(frame?.querySelector("[data-testid^='button-vote-neutral']"));
+      const stillWaitingToLearn = hasVsButton && !sawVsTip && performance.now() - openedAt < 2300;
+      return labelVisible || stillWaitingToLearn;
+    };
+    const phase = () =>
+      swipeTipPhase({
+        offerNudge,
+        paging,
+        inView,
+        seen: hasSeenSwipeTrialNudge(browserStorage()),
+        swipeStarted: swipeTipBlocked,
+        tourActive,
+        vsTipVisible: vsTipBlocking(),
+      });
+    if (phase() === "skip") return;
+    const schedule = () => {
+      window.clearTimeout(timer);
+      if (phase() !== "show") return;
+      timer = window.setTimeout(() => {
+        if (phase() !== "show") return;
+        setTipOpen(true);
+      }, PEEK_DELAY_MS);
+    };
+    schedule();
+    const frame = frameRef.current;
+    const observer = frame ? new MutationObserver(schedule) : null;
+    observer?.observe(frame as HTMLElement, {
+      subtree: true,
+      childList: true,
+      attributes: true,
+      attributeFilter: ["data-vs-hesitation"],
+    });
+    const learnTimer = window.setTimeout(schedule, 2300);
+    const onBlock = () => {
+      window.clearTimeout(timer);
+      setTipOpen(false);
+    };
+    window.addEventListener(SWIPE_TIP_BLOCK_EVENT, onBlock);
+    return () => {
+      window.clearTimeout(timer);
+      window.clearTimeout(learnTimer);
+      observer?.disconnect();
+      window.removeEventListener(SWIPE_TIP_BLOCK_EVENT, onBlock);
+    };
+  }, [inView, offerNudge, paging, tipOpen, tourActive]);
 
   const dismissTip = useCallback(
     (reason: "dismissed" | "timeout" | "swipe") => {
@@ -403,7 +479,7 @@ export function MatchupCategorySwipe<T extends SwipeTrialMatchup>({
   };
 
   const card = (
-    <div ref={pageRef} className="min-w-0">
+    <div key={shown.id} ref={pageRef} className="min-w-0">
       {renderItem(shown, { priority: true })}
     </div>
   );
@@ -416,7 +492,7 @@ export function MatchupCategorySwipe<T extends SwipeTrialMatchup>({
   const next = hasNext ? queue[safeIndex + 1] : null;
 
   return (
-    <div className="min-w-0" data-testid="matchup-category-swipe">
+    <div className="min-w-0" data-testid={`${kind}-category-swipe`}>
       <div
         ref={frameRef}
         className={cn(
@@ -431,7 +507,7 @@ export function MatchupCategorySwipe<T extends SwipeTrialMatchup>({
         }}
         role="group"
         aria-roledescription="carousel"
-        aria-label={`Head-to-head ${safeIndex + 1} of ${queue.length}`}
+        aria-label={positionLabel}
       >
         <SwipeNavigator
           ref={swipeRef}
@@ -452,41 +528,43 @@ export function MatchupCategorySwipe<T extends SwipeTrialMatchup>({
           <div className="relative w-full">
             {previous ? (
               <div
+                key={previous.id}
                 ref={markInert}
                 className="pointer-events-none absolute top-0 right-full w-full"
                 aria-hidden
               >
-                {renderItem(previous, { priority: false })}
+                {renderItem(previous, { priority: true })}
               </div>
             ) : null}
             {card}
             {next ? (
               <div
+                key={next.id}
                 ref={markInert}
                 className="pointer-events-none absolute top-0 left-full w-full"
                 aria-hidden
               >
-                {renderItem(next, { priority: false })}
+                {renderItem(next, { priority: true })}
               </div>
             ) : null}
           </div>
         </SwipeNavigator>
         <p className="sr-only" aria-live="polite">
-          {`Head-to-head ${safeIndex + 1} of ${queue.length}`}
+          {positionLabel}
         </p>
         {tipOpen ? (
           <div
             role="status"
             data-swipe-trial-nudge=""
-            data-testid="matchup-swipe-trial-nudge"
-            className="pointer-events-none absolute inset-x-3 bottom-3 z-20 rounded-xl border border-border bg-popover/95 px-3 py-2.5 text-left shadow-lg backdrop-blur-md"
+            data-testid="swipe-trial-nudge"
+            className="pointer-events-none absolute inset-x-3 top-3 z-30 rounded-xl border border-border bg-popover/95 px-3 py-2.5 text-left shadow-lg backdrop-blur-md"
           >
             <p className="flex items-center gap-1.5 text-[13px] font-medium leading-snug text-popover-foreground">
               <ArrowLeftRight className="h-3.5 w-3.5 shrink-0 text-cyan-600 dark:text-cyan-400" aria-hidden />
-              Swipe for more matchups
+              {SHARED_SWIPE_TIP.title}
             </p>
             <p className="mt-1 text-xs leading-snug text-muted-foreground">
-              Left or right shows another head-to-head in this category. The rest of the list stays put.
+              {SHARED_SWIPE_TIP.body}
             </p>
           </div>
         ) : null}
@@ -497,7 +575,7 @@ export function MatchupCategorySwipe<T extends SwipeTrialMatchup>({
             totalSlides={queue.length}
             activeIndex={safeIndex}
             accent="cyan"
-            testIdPrefix="matchup-swipe-trial-dots"
+            testIdPrefix={`${kind}-swipe-trial-dots`}
             onDotClick={onDotClick}
           />
         </div>
