@@ -24,8 +24,9 @@ interface ProfileTabsProps {
   /**
    * `default` — full-width profile segment (raised active cell + accent underline).
    * Profile pages stay on this.
-   * `ink` — the same full-width split and metrics, with a near-black selected
-   * cell and white bold text. No accent colour. Predict's World / Weekly switch.
+   * `ink` — Predict's World / Weekly switch. Same layout, metrics, underline,
+   * icon tint, badge, and idle styling as `default`. The selected cell is
+   * near-black: #18181b in light (white label) and #272c34 in dark.
    */
   variant?: "default" | "ink";
 }
@@ -38,53 +39,7 @@ export const DEFAULT_TABS: ProfileTab[] = [
 
 export function ProfileTabs({ activeTab, onTabChange, noBottomMargin, tabs, variant = "default" }: ProfileTabsProps) {
   const items = tabs ?? DEFAULT_TABS;
-  if (variant === "ink") {
-    return (
-      <div className={noBottomMargin ? "" : "mb-6"} data-testid="profile-tabs">
-        <div className="flex items-center rounded-lg bg-muted/50 p-0.5 w-full overflow-hidden">
-          {items.map((tab) => {
-            const isActive = activeTab === tab.id;
-            const Icon = tab.icon;
-            return (
-              <button
-                key={tab.id}
-                type="button"
-                aria-pressed={isActive}
-                onClick={() => {
-                  hapticSelection();
-                  onTabChange(tab.id);
-                }}
-                className={`
-                  relative flex items-center justify-center gap-2 flex-1
-                  whitespace-nowrap px-2 sm:px-5 py-[13px] rounded-md text-[15px] transition-colors
-                  focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset
-                  ${isActive
-                    ? "bg-zinc-900 font-bold text-white shadow-sm hover:bg-zinc-800 focus-visible:ring-white/55 dark:bg-zinc-800 dark:text-white dark:shadow-none dark:ring-1 dark:ring-inset dark:ring-white/45 dark:hover:bg-zinc-700"
-                    : "font-medium text-muted-foreground hover:text-foreground focus-visible:ring-foreground/35"
-                  }
-                `}
-                data-testid={`tab-${tab.id}`}
-              >
-                <Icon className="h-[18px] w-[18px]" />
-                {tab.label}
-                {tab.badge != null && (
-                  <span
-                    className={`ml-0.5 inline-flex items-center justify-center rounded-full px-1.5 py-0.5 text-[11px] font-semibold leading-none tabular-nums ${
-                      isActive ? "bg-white/20 text-white" : "bg-muted text-muted-foreground"
-                    }`}
-                    data-testid={`tab-${tab.id}-badge`}
-                  >
-                    {tab.badge}
-                  </span>
-                )}
-              </button>
-            );
-          })}
-        </div>
-      </div>
-    );
-  }
-
+  const ink = variant === "ink";
   return (
     <div className={noBottomMargin ? "" : "mb-6"} data-testid="profile-tabs">
       <div className="flex items-center rounded-lg bg-muted/50 p-0.5 w-full overflow-hidden">
@@ -102,7 +57,12 @@ export function ProfileTabs({ activeTab, onTabChange, noBottomMargin, tabs, vari
                 relative flex items-center justify-center gap-2 flex-1
                 whitespace-nowrap px-2 sm:px-5 py-[13px] rounded-md text-[15px] font-medium transition-all
                 ${isActive
-                  ? "bg-background shadow-sm text-foreground"
+                  ? ink
+                    // Light #18181b (zinc-900). Dark #272c34 is the theme's muted
+                    // charcoal: one step lighter than the track, the same separation
+                    // the pre-#135 cell had (that cell was the page colour, #0b0e14).
+                    ? "bg-[#18181b] text-white shadow-sm dark:bg-[#272c34] dark:text-foreground"
+                    : "bg-background shadow-sm text-foreground"
                   : "text-muted-foreground hover:text-foreground"
                 }
               `}
