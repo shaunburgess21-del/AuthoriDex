@@ -1,4 +1,5 @@
 import { useSyncExternalStore } from "react";
+import { suppressSwipeTipSeenAfterTour } from "@/lib/swipeTrial";
 import { VOTE_FEED_RELEASE_MATCHUP } from "@/lib/voteMixedFeed";
 
 /**
@@ -1280,6 +1281,7 @@ export function setWelcomeTourActive(next: boolean): void {
   if (!next) {
     const session = browserSession();
     if (session) writeTourNudgeQuiet(session);
+    suppressSwipeTipSeenAfterTour();
     resetTourCardState();
     if (typeof window !== "undefined") {
       window.dispatchEvent(new Event(VOTE_FEED_RELEASE_MATCHUP));

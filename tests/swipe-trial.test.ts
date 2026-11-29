@@ -19,11 +19,15 @@ import {
   readSwipeTrialOverride,
   reconcileSwipeQueueIndex,
   rememberSwipeSlot,
+  resetSwipeTipTourGraceForTests,
   shouldPersistSwipeTipSeen,
   stepSwipeQueueIndex,
+  suppressSwipeTipSeenAfterTour,
+  SWIPE_TIP_TOUR_GRACE_MS,
   swipeSlotStartIndex,
   swipeTipAfterGate,
   swipeTipPhase,
+  swipeTipSeenBlockedByTour,
   swipeTipTargetVisible,
   syncSwipeSlotMemoryFilter,
   type CategoryIdResolver,
@@ -467,6 +471,8 @@ test("the swipe tip stays unseen while its card is below the fold", () => {
   assert.equal(shouldPersistSwipeTipSeen("dwell", false, true), false);
   assert.equal(shouldPersistSwipeTipSeen("swipe", false), true);
   assert.equal(shouldPersistSwipeTipSeen("far-dot", false), true);
+  assert.equal(swipeTipTargetVisible({ ...onScreen, top: 40, minTop: 80 }), false);
+  assert.equal(swipeTipTargetVisible({ ...onScreen, top: 96, minTop: 80 }), true);
 
   const ready = {
     offerNudge: true,
@@ -604,6 +610,25 @@ test("a blocked tour or arbiter defers the tip, and late layout can still show i
   watch = planSwipeTip(watch, { type: "dwell" });
   assert.equal(watch.markSeen, true);
   assert.equal(watch.seen, true);
+});
+
+test("leaving the welcome tour does not count as the swipe that retires the tip", () => {
+  resetSwipeTipTourGraceForTests();
+  const now = 1_700_000_000_000;
+  assert.equal(swipeTipSeenBlockedByTour(now), false);
+  suppressSwipeTipSeenAfterTour(now);
+  assert.equal(swipeTipSeenBlockedByTour(now + SWIPE_TIP_TOUR_GRACE_MS - 1), true);
+  assert.equal(swipeTipSeenBlockedByTour(now + SWIPE_TIP_TOUR_GRACE_MS), false);
+  resetSwipeTipTourGraceForTests();
+  assert.equal(swipeTipSeenBlockedByTour(now + 1), false);
+
+  const tour = readFileSync(new URL("../client/src/lib/welcomeTour.ts", import.meta.url), "utf8");
+  const close = tour.slice(tour.indexOf("if (!next)"), tour.indexOf("for (const listener of activeListeners)"));
+  assert.match(close, /suppressSwipeTipSeenAfterTour\(\)/);
+  const pager = readFileSync(new URL("../client/src/components/vote/MatchupCategorySwipe.tsx", import.meta.url), "utf8");
+  const persist = pager.slice(pager.indexOf("function persistSwipeTipSeen"), pager.indexOf("function swipeTipMinTop"));
+  assert.match(persist, /reason === "swipe" && swipeTipSeenBlockedByTour\(\)/);
+  assert.match(pager, /minTop: swipeTipMinTop\(\)/);
 });
 
 test("tip debug stays off unless the query or the stored flag asks for it", () => {

@@ -7,12 +7,19 @@ import {
   NEUTRAL_HINT_LAST_SHOWN_KEY,
   NEUTRAL_HINT_RETIRED_KEY,
   NEUTRAL_HINT_SESSION_KEY,
+  NEUTRAL_HINT_VISIBLE_DWELL_MS,
+  beginNeutralHint,
+  commitNeutralHint,
   consumeMatchupNeutralHesitation,
   consumeMatchupNeutralMorph,
   consumeNeutralHint,
   isNeutralHintEligible,
+  neutralHintDeferred,
+  neutralHintRectOnScreen,
+  releaseNeutralHint,
   removeTrackedMatchupNeutralVote,
   resetMatchupNeutralNudgeForTests,
+  shouldCommitNeutralHint,
   shouldShowNeutralHint,
   trackMatchupNeutralVote,
   type NeutralHintFrequency,
@@ -70,8 +77,9 @@ function state(overrides: Partial<NeutralHintFrequency> = {}): NeutralHintFreque
 }
 
 describe("neutral hint frequency rule", () => {
-  it("documents a one-day cooldown", () => {
+  it("documents a one-day cooldown and a visible dwell before the show is stored", () => {
     assert.equal(NEUTRAL_HINT_COOLDOWN_MS, 24 * 60 * 60 * 1000);
+    assert.equal(NEUTRAL_HINT_VISIBLE_DWELL_MS, 1500);
   });
 
   it("shows on the first head-to-head and then stops for the session", () => {
@@ -179,6 +187,77 @@ describe("neutral hint persistence", () => {
   });
 });
 
+describe("neutral hint is stored only after it is actually seen", () => {
+  const onScreen = { top: 20, bottom: 52, left: 80, right: 280, width: 200, height: 32 };
+  const viewport = { width: 390, height: 700 };
+
+  it("does not write storage when the attempt is only begun", () => {
+    const { local, session } = installWindow();
+    assert.equal(beginNeutralHint("card-a", T0), "ok");
+    assert.equal(local.getItem(NEUTRAL_HINT_LAST_SHOWN_KEY), null);
+    assert.equal(session.getItem(NEUTRAL_HINT_SESSION_KEY), null);
+    assert.equal(beginNeutralHint("card-b", T0), "busy");
+    releaseNeutralHint("card-a");
+    assert.equal(commitNeutralHint("card-a", T0), false);
+    assert.equal(local.getItem(NEUTRAL_HINT_LAST_SHOWN_KEY), null);
+  });
+
+  it("a swipe away before the 1.5s dwell leaves both keys unset", () => {
+    const { local, session } = installWindow();
+    assert.equal(beginNeutralHint("card-a", T0), "ok");
+    assert.equal(
+      shouldCommitNeutralHint({
+        held: true,
+        rendered: true,
+        onScreen: true,
+        deferred: false,
+        dwellMet: false,
+      }),
+      false,
+    );
+    releaseNeutralHint("card-a");
+    assert.equal(local.getItem(NEUTRAL_HINT_LAST_SHOWN_KEY), null);
+    assert.equal(session.getItem(NEUTRAL_HINT_SESSION_KEY), null);
+    assert.equal(isNeutralHintEligible(T0 + 500), true);
+    assert.equal(beginNeutralHint("card-b", T0 + 500), "ok");
+    assert.equal(commitNeutralHint("card-b", T0 + NEUTRAL_HINT_VISIBLE_DWELL_MS), true);
+    assert.equal(local.getItem(NEUTRAL_HINT_LAST_SHOWN_KEY), String(T0 + NEUTRAL_HINT_VISIBLE_DWELL_MS));
+    assert.equal(session.getItem(NEUTRAL_HINT_SESSION_KEY), "1");
+  });
+
+  it("writes storage only when the held bubble commits", () => {
+    const { local, session } = installWindow();
+    assert.equal(beginNeutralHint("card-a", T0), "ok");
+    assert.equal(commitNeutralHint("card-a", T0), true);
+    assert.equal(local.getItem(NEUTRAL_HINT_LAST_SHOWN_KEY), String(T0));
+    assert.equal(session.getItem(NEUTRAL_HINT_SESSION_KEY), "1");
+    assert.equal(beginNeutralHint("card-b", T0 + 1), "ineligible");
+    assert.equal(commitNeutralHint("card-b", T0 + 1), false);
+  });
+
+  it("refuses to commit while a gate is deferring, or the bubble is not on screen", () => {
+    assert.equal(neutralHintDeferred({ tourActive: true, nudgeQuiet: false }), true);
+    assert.equal(neutralHintDeferred({ tourActive: false, nudgeQuiet: true }), true);
+    assert.equal(neutralHintDeferred({ tourActive: false, nudgeQuiet: false }), false);
+    const ready = {
+      held: true,
+      rendered: true,
+      onScreen: true,
+      deferred: false,
+      dwellMet: true,
+    };
+    assert.equal(shouldCommitNeutralHint(ready), true);
+    assert.equal(shouldCommitNeutralHint({ ...ready, deferred: true }), false);
+    assert.equal(shouldCommitNeutralHint({ ...ready, rendered: false }), false);
+    assert.equal(shouldCommitNeutralHint({ ...ready, onScreen: false }), false);
+    assert.equal(shouldCommitNeutralHint({ ...ready, dwellMet: false }), false);
+    assert.equal(shouldCommitNeutralHint({ ...ready, held: false }), false);
+    assert.equal(neutralHintRectOnScreen(onScreen, viewport), true);
+    assert.equal(neutralHintRectOnScreen({ ...onScreen, bottom: 820 }, viewport), false);
+    assert.equal(neutralHintRectOnScreen({ ...onScreen, width: 0 }, viewport), false);
+  });
+});
+
 describe("neutral hint bubble stays out of the card layout", () => {
   const card = readFileSync(new URL("../client/src/components/matchups/VersusCard.tsx", import.meta.url), "utf8");
   const hook = readFileSync(new URL("../client/src/hooks/useMatchupNeutralNudge.ts", import.meta.url), "utf8");
@@ -201,6 +280,18 @@ describe("neutral hint bubble stays out of the card layout", () => {
     assert.match(hook, /MOBILE_SHIMMER_REPEAT_MS/);
     assert.equal(hook.includes("armBubbleRepeat"), false);
     assert.equal(hook.includes("MOBILE_BUBBLE_REPEAT"), false);
-    assert.match(hook, /if \(!consumeNeutralHint\(\)\) return;/);
+    assert.equal(hook.includes("consumeNeutralHint("), false);
+    assert.match(hook, /beginNeutralHint\(matchupId\)/);
+    assert.match(hook, /commitNeutralHint\(matchupId\)/);
+    assert.match(hook, /bubbleOnScreen\(\)/);
+    const swipe = readFileSync(
+      new URL("../client/src/components/vote/MatchupCategorySwipe.tsx", import.meta.url),
+      "utf8",
+    );
+    const yieldAt = swipe.indexOf("const yieldToVsBubble");
+    const yieldEffect = swipe.slice(yieldAt, swipe.indexOf("useEffect", yieldAt));
+    assert.match(yieldEffect, /data-vs-hesitation/);
+    assert.equal(yieldEffect.includes("persistSwipeTipSeen"), false);
+    assert.equal(yieldEffect.includes("markSwipeTrialNudgeSeen"), false);
   });
 });

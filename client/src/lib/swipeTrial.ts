@@ -108,6 +108,8 @@ export interface SwipeTipVisibility {
   viewportHeight: number;
   intersectionRatio: number;
   minRatio?: number;
+  /** Card/tip top must clear this, so a sticky header does not count as on screen. */
+  minTop?: number;
 }
 
 /** Fraction of the card that overlaps the viewport. 0 when it has no height yet. */
@@ -125,6 +127,7 @@ export function swipeTipVisibleRatio(
 export function swipeTipFrameVisible(
   rect: { top: number; bottom: number; height: number },
   viewportHeight: number,
+  minTop = 0,
 ): boolean {
   return swipeTipTargetVisible({
     top: rect.top,
@@ -132,6 +135,7 @@ export function swipeTipFrameVisible(
     height: rect.height,
     viewportHeight,
     intersectionRatio: swipeTipVisibleRatio(rect, viewportHeight),
+    minTop,
   });
 }
 
@@ -141,12 +145,33 @@ export function swipeTipFrameVisible(
  */
 export function swipeTipTargetVisible(input: SwipeTipVisibility): boolean {
   const minRatio = input.minRatio ?? SWIPE_TIP_VISIBLE_RATIO;
-  if (![input.top, input.bottom, input.height, input.viewportHeight, input.intersectionRatio].every(Number.isFinite)) {
+  const minTop = input.minTop ?? 0;
+  if (![input.top, input.bottom, input.height, input.viewportHeight, input.intersectionRatio, minTop].every(Number.isFinite)) {
     return false;
   }
   if (!(input.height > 0) || !(input.viewportHeight > 0)) return false;
   if (!(input.intersectionRatio >= minRatio)) return false;
-  return input.top >= 0 && input.top < input.viewportHeight && input.bottom > input.top;
+  return input.top >= minTop && input.top < input.viewportHeight && input.bottom > input.top;
+}
+
+/**
+ * Skip unmounts the tour on pointerdown and the pager mounts under that
+ * same press. A page change in this window is not a visitor choosing to swipe.
+ */
+export const SWIPE_TIP_TOUR_GRACE_MS = 800;
+
+let swipeTipIgnoreUntil = 0;
+
+export function suppressSwipeTipSeenAfterTour(now = Date.now()): void {
+  swipeTipIgnoreUntil = now + SWIPE_TIP_TOUR_GRACE_MS;
+}
+
+export function swipeTipSeenBlockedByTour(now = Date.now()): boolean {
+  return now < swipeTipIgnoreUntil;
+}
+
+export function resetSwipeTipTourGraceForTests(): void {
+  swipeTipIgnoreUntil = 0;
 }
 
 /** How long the rendered tip must stay on screen before the seen flag is written. */

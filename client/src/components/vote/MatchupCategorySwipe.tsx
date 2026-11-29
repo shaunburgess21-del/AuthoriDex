@@ -35,6 +35,8 @@ import {
   SWIPE_TIP_VISIBLE_RATIO,
   swipeTipFrameVisible,
   swipeTipPhase,
+  swipeTipSeenBlockedByTour,
+  swipeTipTargetVisible,
   syncSwipeSlotMemoryFilter,
   type SwipeTipWatch,
   type MatchupQueueOptions,
@@ -68,7 +70,17 @@ function blockSwipeTip(source: string): void {
 }
 
 function persistSwipeTipSeen(reason: "dwell" | "swipe" | "far-dot"): void {
+  if (reason === "swipe" && swipeTipSeenBlockedByTour()) return;
   markSwipeTrialNudgeSeen(browserStorage(), reason);
+}
+
+/** Sticky site header. A tip underneath it is rendered but not visible. */
+function swipeTipMinTop(): number {
+  if (typeof document === "undefined") return 0;
+  const header = document.querySelector("header");
+  if (!(header instanceof HTMLElement)) return 0;
+  const bottom = header.getBoundingClientRect().bottom;
+  return bottom > 0 ? bottom : 0;
 }
 
 function markInert(node: HTMLDivElement | null): void {
@@ -347,7 +359,7 @@ export function MatchupCategorySwipe<T extends SwipeTrialMatchup>({
     (node: HTMLElement | null) => {
       const viewportHeight = window.innerHeight || 0;
       const rect = node?.getBoundingClientRect();
-      const visible = node && rect ? swipeTipFrameVisible(rect, viewportHeight) : false;
+      const visible = node && rect ? swipeTipFrameVisible(rect, viewportHeight, swipeTipMinTop()) : false;
       tipDebug("measure", {
         visible,
         top: rect?.top ?? null,
@@ -431,7 +443,7 @@ export function MatchupCategorySwipe<T extends SwipeTrialMatchup>({
     if (tipOpen) return;
     const node = frameRef.current;
     if (node) {
-      const visible = swipeTipFrameVisible(node.getBoundingClientRect(), window.innerHeight || 0);
+      const visible = swipeTipFrameVisible(node.getBoundingClientRect(), window.innerHeight || 0, swipeTipMinTop());
       const watch = planSwipeTip(tipWatchRef.current, { type: "measure", visible });
       if (watch.visible !== tipInViewRef.current || watch.attached !== tipWatchRef.current.attached) {
         publishTipWatch(watch);
@@ -518,6 +530,28 @@ export function MatchupCategorySwipe<T extends SwipeTrialMatchup>({
 
   useEffect(() => {
     if (!tipOpen) return;
+    const frame = frameRef.current;
+    if (!frame) return;
+    // The VS bubble has priority. Hide this tip while it is up, and do not
+    // mark the swipe tip seen — the dwell timer is cleared with the close.
+    const yieldToVsBubble = () => {
+      if (!frame.querySelector("[data-vs-hesitation]")) return;
+      tipOpenRef.current = false;
+      setTipOpen(false);
+    };
+    yieldToVsBubble();
+    const observer = new MutationObserver(yieldToVsBubble);
+    observer.observe(frame, {
+      subtree: true,
+      childList: true,
+      attributes: true,
+      attributeFilter: ["data-vs-hesitation"],
+    });
+    return () => observer.disconnect();
+  }, [tipOpen]);
+
+  useEffect(() => {
+    if (!tipOpen) return;
     if (!tipInView) {
       tipOpenRef.current = false;
       setTipOpen(false);
@@ -531,8 +565,20 @@ export function MatchupCategorySwipe<T extends SwipeTrialMatchup>({
     }
     const dwell = window.setTimeout(() => {
       const node = frameRef.current;
-      const rendered = Boolean(node?.querySelector("[data-swipe-trial-nudge]"));
-      const visible = node ? swipeTipFrameVisible(node.getBoundingClientRect(), window.innerHeight || 0) : false;
+      const tip = node?.querySelector("[data-swipe-trial-nudge]");
+      const rendered = tip instanceof HTMLElement;
+      const box = rendered ? tip.getBoundingClientRect() : null;
+      const viewportHeight = window.innerHeight || 0;
+      const visible = box
+        ? swipeTipTargetVisible({
+            top: box.top,
+            bottom: box.bottom,
+            height: box.height,
+            viewportHeight,
+            intersectionRatio: 1,
+            minTop: swipeTipMinTop(),
+          })
+        : false;
       const decided = planSwipeTip(
         { ...tipWatchRef.current, attached: Boolean(node), visible, rendered },
         { type: "dwell" },
