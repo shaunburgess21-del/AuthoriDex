@@ -53,7 +53,8 @@ import {
 } from "@/lib/welcomeChecklist";
 import { ReturningUserStrip } from "@/components/vote/ReturningUserStrip";
 import { WelcomeTourPreview } from "@/components/vote/WelcomeTourPreview";
-import { readTourSeen, requestWelcomeTour } from "@/lib/welcomeTour";
+import { showMeHow } from "@/lib/showMeHow";
+import { readTourSeen } from "@/lib/welcomeTour";
 
 function usePrefersReducedMotion(): boolean {
   const [reduce, setReduce] = useState(() => {
@@ -401,7 +402,7 @@ export function WelcomeChecklistCard({
         <button
           type="button"
           data-testid="vote-welcome-how-it-works"
-          onClick={() => requestWelcomeTour("link")}
+          onClick={() => showMeHow("link")}
           className="inline-flex min-h-8 items-center gap-1.5 text-xs font-medium text-cyan-700 underline-offset-2 hover:underline focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring dark:text-cyan-300"
         >
           <StepMark done={tourSeen} />

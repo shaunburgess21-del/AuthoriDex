@@ -21,6 +21,7 @@ export function DiscussionButton({ count, onClick, testId }: DiscussionButtonPro
       }}
       aria-label={showCount ? `Discussion, ${count} comments` : "Discussion"}
       className="inline-flex shrink-0 items-center gap-1 text-xs text-cyan-600 dark:text-cyan-400 transition-colors underline-offset-4 hover:underline"
+      data-card-tour="comments"
       data-testid={testId}
     >
       <MessageSquare className="h-3.5 w-3.5 shrink-0" />

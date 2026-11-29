@@ -270,7 +270,7 @@ export function CurateProfileCard({
               <p className="text-sm">No images available</p>
             </div>
           ) : showResults ? (
-            <div className="flex flex-1 flex-col items-center justify-center text-center py-3">
+            <div className="flex flex-1 flex-col items-center justify-center text-center py-3" data-card-tour="vote">
               <p className="font-medium text-green-600 dark:text-green-400 mb-1">
                 {resultMessage === "saved" ? "Your vote is saved!" : "Vote recorded!"}
               </p>
@@ -347,7 +347,7 @@ export function CurateProfileCard({
             <>
               <p className="text-sm text-muted-foreground mb-3">Which look best represents them?</p>
               
-              <div className="grid grid-cols-2 gap-2">
+              <div className="grid grid-cols-2 gap-2" data-card-tour="vote">
                 {displayImages.map((image) => {
                   const isSelected = selectedPhoto === image.id;
                   const votePercent = totalVotes > 0 

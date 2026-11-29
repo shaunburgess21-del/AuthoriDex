@@ -391,6 +391,7 @@ export function InteractiveCategoryPill({
       aria-haspopup="menu"
       aria-expanded={open}
       className={`group relative inline-flex items-center gap-0.5 ${CATEGORY_CHIP_RADIUS} border w-fit whitespace-nowrap transition-all duration-200 hover:opacity-80 cursor-pointer bg-transparent ${sizeClass} ${style.bg} ${style.border} ${style.text} ${className}`}
+      data-card-tour="category"
       data-testid={testId}
     >
       <span className="truncate">{label}</span>
