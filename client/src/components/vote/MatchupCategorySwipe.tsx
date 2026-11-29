@@ -518,6 +518,28 @@ export function MatchupCategorySwipe<T extends SwipeTrialMatchup>({
 
   useEffect(() => {
     if (!tipOpen) return;
+    const frame = frameRef.current;
+    if (!frame) return;
+    // The VS bubble has priority. Hide this tip while it is up, and do not
+    // mark the swipe tip seen — the dwell timer is cleared with the close.
+    const yieldToVsBubble = () => {
+      if (!frame.querySelector("[data-vs-hesitation]")) return;
+      tipOpenRef.current = false;
+      setTipOpen(false);
+    };
+    yieldToVsBubble();
+    const observer = new MutationObserver(yieldToVsBubble);
+    observer.observe(frame, {
+      subtree: true,
+      childList: true,
+      attributes: true,
+      attributeFilter: ["data-vs-hesitation"],
+    });
+    return () => observer.disconnect();
+  }, [tipOpen]);
+
+  useEffect(() => {
+    if (!tipOpen) return;
     if (!tipInView) {
       tipOpenRef.current = false;
       setTipOpen(false);

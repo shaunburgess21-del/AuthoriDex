@@ -1,14 +1,18 @@
 import { useEffect, useRef, useState } from "react";
 
 import {
+  beginNeutralHint,
+  commitNeutralHint,
   consumeMatchupNeutralHesitation,
   consumeMatchupNeutralMorph,
-  consumeNeutralHint,
   hasGuaranteedShimmer,
   isHesitationPossible,
   isMorphPossible,
   isNeutralHintEligible,
   markGuaranteedShimmer,
+  NEUTRAL_HINT_VISIBLE_DWELL_MS,
+  neutralHintRectOnScreen,
+  releaseNeutralHint,
 } from "@/lib/matchup-neutral-nudge";
 import {
   isTourNudgeQuiet,
@@ -196,8 +200,8 @@ export function useMatchupNeutralNudge(
     const morphEligible =
       useScrollMorph && !prefersReducedMotion && !hasVoted && isMorphPossible(matchupId, isMobile);
     // Per-card session counter still decides whether this dwell countdown runs.
-    // The Tie? re-entry path keys off that. The bubble paints only when
-    // consumeNeutralHint() allows it.
+    // The Tie? re-entry path keys off that. The bubble is stored only after
+    // it has been rendered and on screen (commitNeutralHint).
     const hesitationEligible =
       useScrollHesitation && !hasVoted && isHesitationPossible(matchupId, isMobile);
     const shimmerEligible = shimmer && !prefersReducedMotion;
@@ -229,13 +233,12 @@ export function useMatchupNeutralNudge(
     let morphHideTimeout: number | null = null;
     let morphRepeatTimeout: number | null = null;
     let hesitationDelayTimeout: number | null = null;
-    let hesitationHideTimeout: number | null = null;
+    let hintWatchTimeout: number | null = null;
     let shimmerDwellTimeout: number | null = null;
     let shimmerHideTimeout: number | null = null;
     let shimmerRepeatTimeout: number | null = null;
     let hoverMorphDelayTimeout: number | null = null;
     let hoverBubbleDelayTimeout: number | null = null;
-    let hoverBubbleMaxTimeout: number | null = null;
     let hoverShimmerHideTimeout: number | null = null;
 
     const cancelMorph = (hide = true) => {
@@ -256,15 +259,20 @@ export function useMatchupNeutralNudge(
       }
     };
 
+    const stopHintWatch = () => {
+      if (hintWatchTimeout !== null) {
+        window.clearTimeout(hintWatchTimeout);
+        hintWatchTimeout = null;
+      }
+    };
+
     const cancelHesitation = (hide = true) => {
       if (hesitationDelayTimeout !== null) {
         window.clearTimeout(hesitationDelayTimeout);
         hesitationDelayTimeout = null;
       }
-      if (hesitationHideTimeout !== null) {
-        window.clearTimeout(hesitationHideTimeout);
-        hesitationHideTimeout = null;
-      }
+      stopHintWatch();
+      releaseNeutralHint(matchupId);
       if (hide) setShowHesitationLabel(false);
     };
 
@@ -292,10 +300,6 @@ export function useMatchupNeutralNudge(
       if (hoverBubbleDelayTimeout !== null) {
         window.clearTimeout(hoverBubbleDelayTimeout);
         hoverBubbleDelayTimeout = null;
-      }
-      if (hoverBubbleMaxTimeout !== null) {
-        window.clearTimeout(hoverBubbleMaxTimeout);
-        hoverBubbleMaxTimeout = null;
       }
       if (hoverShimmerHideTimeout !== null) {
         window.clearTimeout(hoverShimmerHideTimeout);
@@ -355,34 +359,121 @@ export function useMatchupNeutralNudge(
       }, delay);
     };
 
+    const bubbleOnScreen = () => {
+      const bubble = node.querySelector("[data-vs-hesitation]");
+      if (!(bubble instanceof HTMLElement)) return false;
+      const rect = bubble.getBoundingClientRect();
+      return neutralHintRectOnScreen(
+        {
+          top: rect.top,
+          bottom: rect.bottom,
+          left: rect.left,
+          right: rect.right,
+          width: rect.width,
+          height: rect.height,
+        },
+        { width: window.innerWidth, height: window.innerHeight },
+      );
+    };
+
+    // Paint first. Write the cap only after the bubble has been fully on
+    // screen for the dwell. Tour, quiet, and leaving the screen release the
+    // claim and leave the stored cap untouched.
+    const presentNeutralHint = (
+      requireInView: boolean,
+      stillHere: () => boolean,
+      showForMs: number,
+      after: () => void,
+    ) => {
+      if (blocked() || !stillHere() || (requireInView && !inView)) return;
+      const slot = beginNeutralHint(matchupId);
+      if (slot === "ineligible") {
+        after();
+        return;
+      }
+      if (slot === "busy") {
+        hintWatchTimeout = window.setTimeout(
+          () => presentNeutralHint(requireInView, stillHere, showForMs, after),
+          400,
+        );
+        return;
+      }
+      setShowHesitationLabel(true);
+      setShowVsShimmer(true);
+      const started = performance.now();
+      let saw = false;
+      let committed = false;
+      const finish = (retry: boolean) => {
+        stopHintWatch();
+        if (!committed) releaseNeutralHint(matchupId);
+        setShowHesitationLabel(false);
+        setShowVsShimmer(false);
+        if (
+          retry
+          && !blocked()
+          && stillHere()
+          && (!requireInView || inView)
+          && isNeutralHintEligible()
+        ) {
+          hintWatchTimeout = window.setTimeout(
+            () => presentNeutralHint(requireInView, stillHere, showForMs, after),
+            hesitationDelayMs,
+          );
+          return;
+        }
+        after();
+      };
+      const tick = () => {
+        hintWatchTimeout = null;
+        const deferred = blocked();
+        const visible = !deferred && stillHere() && (!requireInView || inView) && bubbleOnScreen();
+        if (visible) saw = true;
+        const elapsed = performance.now() - started;
+        const lost = deferred
+          || !stillHere()
+          || (requireInView && !inView)
+          || (saw && !visible)
+          || (!saw && elapsed > 500);
+        if (lost) {
+          finish(!deferred && stillHere() && (!requireInView || inView));
+          return;
+        }
+        if (saw && elapsed >= NEUTRAL_HINT_VISIBLE_DWELL_MS) {
+          committed = commitNeutralHint(matchupId);
+          hintWatchTimeout = window.setTimeout(() => finish(false), Math.max(0, showForMs - elapsed));
+          return;
+        }
+        hintWatchTimeout = window.setTimeout(tick, 100);
+      };
+      hintWatchTimeout = window.setTimeout(tick, 50);
+    };
+
     const startHesitationCountdown = () => {
       if (hesitationDelayTimeout !== null) window.clearTimeout(hesitationDelayTimeout);
       hesitationDelayTimeout = window.setTimeout(() => {
         hesitationDelayTimeout = null;
         if (blocked()) return;
-        if (!consumeMatchupNeutralHesitation(matchupId, isMobile)) {
-          if (!isHesitationPossible(matchupId, isMobile)) {
-            hesitationDone = true;
-            unsubscribeActivity(onActivity);
+        if (!hesitationFired) {
+          const counted = consumeMatchupNeutralHesitation(matchupId, isMobile);
+          // The Tie? counter can already include this card from an attempt
+          // that never stayed on screen. That must not block the bubble.
+          if (!counted && !isNeutralHintEligible()) {
+            if (!isHesitationPossible(matchupId, isMobile)) {
+              hesitationDone = true;
+              unsubscribeActivity(onActivity);
+            }
+            return;
           }
-          return;
+          hesitationFired = true;
         }
-        hesitationFired = true;
-        // First head-to-head, then at most once per session after the cooldown.
-        // Leave hesitationDone false when we skip the bubble so Tie? re-entry
-        // stays on the same path as a shown-then-finished label.
-        if (!consumeNeutralHint()) return;
-        setShowHesitationLabel(true);
-        setShowVsShimmer(true);
-        hesitationHideTimeout = window.setTimeout(() => {
-          hesitationHideTimeout = null;
-          setShowHesitationLabel(false);
-          setShowVsShimmer(false);
+        presentNeutralHint(true, () => true, hesitationLabelDurationMs, () => {
+          // Mobile used to re-arm the bubble here. Leave Tie? re-entry unfinished
+          // when the viewer is still on the card, without showing the bubble again.
           if (!(isMobile && inView && !hasVoted)) {
             hesitationDone = true;
             unsubscribeActivity(onActivity);
           }
-        }, hesitationLabelDurationMs);
+        });
       }, hesitationDelayMs);
     };
 
@@ -412,12 +503,7 @@ export function useMatchupNeutralNudge(
         hoverBubbleDelayTimeout = window.setTimeout(() => {
           hoverBubbleDelayTimeout = null;
           if (blocked() || !isHovered) return;
-          if (!consumeNeutralHint()) return;
-          setShowHesitationLabel(true);
-          hoverBubbleMaxTimeout = window.setTimeout(() => {
-            hoverBubbleMaxTimeout = null;
-            if (isHovered) setShowHesitationLabel(false);
-          }, DESKTOP_HOVER_BUBBLE_MAX_MS);
+          presentNeutralHint(false, () => isHovered, DESKTOP_HOVER_BUBBLE_MAX_MS, () => {});
         }, DESKTOP_HOVER_BUBBLE_DELAY_MS);
       }
     };

@@ -19,8 +19,10 @@ export const MATCHUP_NEUTRAL_VOTE_STATS_KEY = "voxdex_matchup_neutral_vote_stats
 /**
  * "Can't decide? Tap VS to stay neutral" — how often the bubble may appear.
  *
- * - Show it on the first head-to-head the user actually sees (the existing
- *   dwell delay still applies; a fast swipe does not burn the show).
+ * - Show it on the first head-to-head the user actually sees. The show is
+ *   written only after the rendered bubble has stayed fully on screen for
+ *   NEUTRAL_HINT_VISIBLE_DWELL_MS. A fast swipe, the welcome tour, and the
+ *   post-tour quiet period defer it and do not write the show.
  * - After that, at most once per browser session, and only once this cooldown
  *   has passed since the bubble was last shown.
  * - A neutral VS tap retires the bubble permanently.
@@ -38,6 +40,13 @@ export const MATCHUP_NEUTRAL_VOTE_STATS_KEY = "voxdex_matchup_neutral_vote_stats
  * "voxdex_matchup_neutral_vote_stats_v1" (or delete its neutral entries).
  */
 export const NEUTRAL_HINT_COOLDOWN_MS = 24 * 60 * 60 * 1000;
+
+/**
+ * How long the rendered bubble must stay fully inside the viewport before
+ * the show is stored. Anything that hides it before this — the tour, the
+ * quiet period, a swipe — drops the attempt and leaves the cap unused.
+ */
+export const NEUTRAL_HINT_VISIBLE_DWELL_MS = 1500;
 
 export const NEUTRAL_HINT_LAST_SHOWN_KEY = "voxdex_matchup_neutral_hint_last_shown_at";
 export const NEUTRAL_HINT_RETIRED_KEY = "voxdex_matchup_neutral_hint_retired";
@@ -344,7 +353,8 @@ export function isNeutralHintEligible(now = Date.now()): boolean {
 
 /**
  * Record one bubble show if the frequency cap allows it.
- * The first head-to-head wins; later calls in the same session return false.
+ * Callers must already know the bubble was rendered and on screen.
+ * Prefer beginNeutralHint + commitNeutralHint so a hidden attempt does not write.
  */
 export function consumeNeutralHint(now = Date.now()): boolean {
   const state = getCache();
@@ -356,10 +366,77 @@ export function consumeNeutralHint(now = Date.now()): boolean {
   return true;
 }
 
+/** In-memory claim while a bubble is attempting to become visible. Not stored. */
+let hintHoldId: string | null = null;
+
+export type NeutralHintHold = "ok" | "ineligible" | "busy";
+
+/** Claim the one in-flight bubble. Does not write localStorage or sessionStorage. */
+export function beginNeutralHint(matchupId: string, now = Date.now()): NeutralHintHold {
+  if (!isNeutralHintEligible(now)) return "ineligible";
+  if (hintHoldId && hintHoldId !== matchupId) return "busy";
+  hintHoldId = matchupId;
+  return "ok";
+}
+
+/** Drop the claim when the bubble never became visible. */
+export function releaseNeutralHint(matchupId: string): void {
+  if (hintHoldId === matchupId) hintHoldId = null;
+}
+
+/**
+ * Store the show only for the card that is currently holding it.
+ * A released or never-begun attempt writes nothing.
+ */
+export function commitNeutralHint(matchupId: string, now = Date.now()): boolean {
+  if (hintHoldId !== matchupId) return false;
+  hintHoldId = null;
+  return consumeNeutralHint(now);
+}
+
+export interface NeutralHintRect {
+  top: number;
+  bottom: number;
+  left: number;
+  right: number;
+  width: number;
+  height: number;
+}
+
+/** The bubble box is fully inside the viewport, not merely intersecting it. */
+export function neutralHintRectOnScreen(
+  rect: NeutralHintRect,
+  viewport: { width: number; height: number },
+): boolean {
+  if (!(rect.width > 0) || !(rect.height > 0)) return false;
+  if (!(viewport.width > 0) || !(viewport.height > 0)) return false;
+  return rect.top >= 0 && rect.left >= 0 && rect.bottom <= viewport.height && rect.right <= viewport.width;
+}
+
+export interface NeutralHintCommitInput {
+  held: boolean;
+  rendered: boolean;
+  onScreen: boolean;
+  /** Welcome tour, or the quiet period after it. Defers; does not record. */
+  deferred: boolean;
+  dwellMet: boolean;
+}
+
+/** Persist only after a real, unobstructed view that lasted the dwell. */
+export function shouldCommitNeutralHint(input: NeutralHintCommitInput): boolean {
+  return input.held && input.rendered && input.onScreen && !input.deferred && input.dwellMet;
+}
+
+/** Tour and the post-tour quiet period hide the bubble. Neither one records a show. */
+export function neutralHintDeferred(input: { tourActive: boolean; nudgeQuiet: boolean }): boolean {
+  return input.tourActive || input.nudgeQuiet;
+}
+
 /** Test-only. The next read hydrates from storage again. */
 export function resetMatchupNeutralNudgeForTests(): void {
   cache = null;
   morphLockUntil = 0;
+  hintHoldId = null;
 }
 
 /** Pure in-memory check for the mobile Tie? re-entry bookkeeping. Not the bubble cap. */
