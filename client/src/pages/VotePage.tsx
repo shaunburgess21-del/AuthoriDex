@@ -180,6 +180,7 @@ import {
   VOTE_ALL_SECTION_LAYOUT_QUERY,
   VOTE_SECTION_CUE_LABELS,
   applyVoteFeedFilters,
+  dedupeVoteFeedEntries,
   interleaveVoteFeed,
   readVoteMixedFeedPlace,
   writeVoteMixedFeedPlace,
@@ -2052,21 +2053,23 @@ export default function VotePage() {
       { keyOf: (row) => `rating:${row.id}`, ...voteActivityLifecycle },
     );
 
-    return interleaveVoteFeed(
-      {
-        matchup: matchupRows,
-        sentiment: sentimentRows,
-        opinion: opinionRows,
-        rating: ratingRows,
-      },
-      { categoryOf: (row) => row.item.category },
-    ).map((entry) => ({
-      key: `${entry.kind}:${entry.id}`,
-      kind: entry.kind,
-      id: entry.id,
-      item: entry.item.item,
-      voted: entry.item.voted === true,
-    }));
+    return dedupeVoteFeedEntries(
+      interleaveVoteFeed(
+        {
+          matchup: matchupRows,
+          sentiment: sentimentRows,
+          opinion: opinionRows,
+          rating: ratingRows,
+        },
+        { categoryOf: (row) => row.item.category },
+      ).map((entry) => ({
+        key: `${entry.kind}:${entry.id}`,
+        kind: entry.kind,
+        id: entry.id,
+        item: entry.item.item,
+        voted: entry.item.voted === true,
+      })),
+    );
   }, [
     dbPolls,
     favoriteIds,
@@ -2100,6 +2103,9 @@ export default function VotePage() {
     infoModalOpen != null;
   // The slot stays mounted while a snap view or overlay is open so a paged
   // card does not jump back to the feed anchor. Gestures stay off until it closes.
+  // Crossing 768px flips `desktopSectionLayout`, which unmounts this feed
+  // (and every pager) and shows the section grid. Nothing here locks a
+  // desktop card's height.
   const swipeTrialSurface = isSwipeTrialGateOpen({
     native: swipeTrialNative,
     override: swipeTrialOverride,
@@ -4110,7 +4116,7 @@ export default function VotePage() {
                     offerNudge={swipeTrialNudgeKey === `${kind}:${anchorId}`}
                     native={swipeTrialNative}
                     override={swipeTrialOverride}
-                    allowFinePointer={swipeTrialOverride && !swipeTrialNative}
+                    allowFinePointer={!swipeTrialNative}
                     fallback={fallback}
                     filterKey={swipeTrialFilterKey}
                     restrictToPrimaryId={swipeTrialPrimaryId}

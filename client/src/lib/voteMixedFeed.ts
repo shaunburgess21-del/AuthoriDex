@@ -188,6 +188,22 @@ export function interleaveVoteFeed<
 }
 
 /**
+ * One slot per kind and id. A repeated sentiment row would show the same
+ * card in two places even before anyone swipes.
+ */
+export function dedupeVoteFeedEntries<T extends { kind: string; id: string }>(entries: readonly T[]): T[] {
+  const seen = new Set<string>();
+  const out: T[] = [];
+  for (const entry of entries) {
+    const key = `${entry.kind}:${entry.id}`;
+    if (seen.has(key)) continue;
+    seen.add(key);
+    out.push(entry);
+  }
+  return out;
+}
+
+/**
  * A single leftover rating sits against the rating that closed the last round,
  * so the feed ends on two rating cards. Tuck that extra into the first gap
  * between other card types. Longer rating tails stay woven as a block.

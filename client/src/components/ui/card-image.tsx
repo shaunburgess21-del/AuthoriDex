@@ -1,4 +1,4 @@
-import { useState, useLayoutEffect, useRef } from "react";
+import { useEffect, useState, useLayoutEffect, useRef } from "react";
 import { cn } from "@/lib/utils";
 import {
   getDisplayImageUrl,
@@ -6,7 +6,7 @@ import {
 } from "@/lib/imageTransform";
 import { useMatchupImageCandidates } from "@/lib/imageResolver";
 import { imageRevealStatus } from "@/lib/imageReveal";
-import { warmDecodedImage } from "@/lib/warmImage";
+import { isImageDecoded, markImageDecoded, subscribeImageDecoded, warmDecodedImage } from "@/lib/warmImage";
 
 export interface CardImageProps {
   src: string;
@@ -54,6 +54,8 @@ export function CardImage({
   const displaySrc = activeSrc
     ? getDisplayImageUrl(activeSrc, width ? { width } : undefined)
     : null;
+  const decoded = isImageDecoded(displaySrc);
+  const revealed = loaded || decoded;
 
   const advancePast = (failedSrc: string | null) => {
     if (!failedSrc || handledSrc.current === failedSrc) return;
@@ -61,10 +63,18 @@ export function CardImage({
     onError();
   };
 
+  useEffect(() => {
+    if (!displaySrc) return;
+    return subscribeImageDecoded(() => {
+      if (isImageDecoded(displaySrc)) setLoaded(true);
+    });
+  }, [displaySrc]);
+
   useLayoutEffect(() => {
     if (priority && displaySrc) warmDecodedImage(displaySrc);
     const status = imageRevealStatus(imgRef.current);
     if (status === "loaded") {
+      markImageDecoded(displaySrc);
       setLoaded(true);
       return;
     }
@@ -72,7 +82,7 @@ export function CardImage({
       advancePast(displaySrc);
       return;
     }
-    setLoaded(false);
+    if (!isImageDecoded(displaySrc)) setLoaded(false);
   }, [activeSrc, displaySrc, onError, priority]);
 
   if (!activeSrc || !displaySrc || exhausted) {
@@ -99,7 +109,7 @@ export function CardImage({
 
   return (
     <>
-      {!loaded && (
+      {!revealed && (
         <div
           aria-hidden="true"
           className="absolute inset-0 animate-pulse bg-gradient-to-br from-muted via-muted/70 to-card dark:from-slate-700 dark:via-slate-800 dark:to-slate-900"
@@ -113,12 +123,15 @@ export function CardImage({
         alt={alt}
         loading={priority ? "eager" : "lazy"}
         fetchPriority={priority ? "high" : "auto"}
-        decoding="async"
-        onLoad={() => setLoaded(true)}
+        decoding={decoded ? "sync" : "async"}
+        onLoad={() => {
+          markImageDecoded(displaySrc);
+          setLoaded(true);
+        }}
         onError={() => advancePast(displaySrc)}
         className={cn(
-          "absolute inset-0 h-full w-full object-cover transition-opacity duration-300",
-          loaded ? "opacity-100" : "opacity-0",
+          "absolute inset-0 h-full w-full object-cover",
+          revealed ? "opacity-100" : "opacity-0 transition-opacity duration-300",
           className,
         )}
       />
