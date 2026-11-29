@@ -3251,14 +3251,14 @@ export default function PredictPage() {
       >
       {/* Weekly / World mode toggle. Deliberately NOT sticky: the weekly
           countdown hero and world chips own the scrolled sticky slot, so the
-          toggle adds zero permanent chrome. Compact accent pair — content
-          sized, same footprint in either selection. */}
+          toggle adds zero permanent chrome. Full-width split — each mode
+          takes half the content width, same height either selection. */}
       <div className="container mx-auto px-2 sm:px-4 pt-3 pb-2 max-w-7xl" data-testid="predict-mode-toggle">
         <ProfileTabs
           activeTab={predictView}
           onTabChange={(tab) => setPredictView(tab as PredictView)}
           noBottomMargin
-          variant="compact"
+          variant="ink"
           tabs={predictModeTabs}
         />
       </div>
