@@ -1,4 +1,4 @@
-import { lazy, Suspense, useState, type ReactNode } from "react";
+import { lazy, Suspense, useEffect, useId, useLayoutEffect, useRef, useState, type ReactNode } from "react";
 import { Link, useLocation } from "wouter";
 import {
   ArrowRight,
@@ -42,6 +42,15 @@ import {
   INSIGHTS_DRIVER_LEGEND,
 } from "@shared/insights/constants";
 import { cn } from "@/lib/utils";
+import {
+  BRIEFING_EXPAND_MS,
+  briefingExpandLabel,
+  briefingLineHeightPx,
+  briefingSnippetMaxHeightPx,
+  isBriefingTextTruncated,
+  shouldOfferBriefingExpand,
+  shouldShowBriefingVisitLink,
+} from "./briefingSnippet";
 
 const TopCategoryMixTile = lazy(() =>
   import("./TopCategoryMixTile").then((m) => ({ default: m.TopCategoryMixTile })),
@@ -74,6 +83,14 @@ function buildNormalized(text: string): { normalized: string; map: number[] } {
   }
   return { normalized, map };
 }
+
+const EMPTY_BRIEFING_PEOPLE: Array<{ id: string; name: string; avatar?: string | null }> = [];
+
+/** Same blue as the name links. `text-sm` matches the beat body. */
+const BRIEFING_NAME_LINK_CLASS =
+  "pointer-events-auto relative z-10 text-blue-600 dark:text-blue-400 hover:underline font-medium";
+const BRIEFING_VISIT_LINK_CLASS =
+  "pointer-events-auto relative z-10 whitespace-nowrap text-sm text-blue-600 dark:text-blue-400 hover:underline";
 
 /**
  * Linkify any `people` names found in `text`, accent- and case-insensitively,
@@ -114,7 +131,8 @@ function linkifyBriefingText(
       <Link
         key={`${best.person.id}-${key++}`}
         href={`/person/${best.person.id}`}
-        className="text-blue-600 dark:text-blue-400 hover:underline font-medium"
+        className={BRIEFING_NAME_LINK_CLASS}
+        onClick={(event) => event.stopPropagation()}
       >
         {text.slice(origStart, origEnd)}
       </Link>,
@@ -143,6 +161,237 @@ function BriefingLiveSubline({ text }: { text: string }) {
   );
 }
 
+type BriefingPerson = { id: string; name: string; avatar?: string | null };
+
+type SnippetLayout = {
+  measured: boolean;
+  truncated: boolean;
+  collapsedPx: number;
+  expandedPx: number;
+};
+
+const UNMEASURED_SNIPPET: SnippetLayout = {
+  measured: false,
+  truncated: false,
+  collapsedPx: 0,
+  expandedPx: 0,
+};
+
+/**
+ * One Today's Briefing row.
+ *
+ * The paragraph is the full beat already delivered to the client.
+ * Deterministic briefings copy the profile "Why They're Trending"
+ * summary verbatim (`payload.summary` in the why-trending cache — the
+ * same field `WhyTrendingCard` renders). AI briefings rewrite that
+ * summary, and the full rewrite is this paragraph. The 3-line clamp
+ * only hides the tail; expanding reveals that same string. The row
+ * does not fetch a new summary — that endpoint can generate and store one.
+ */
+function BriefingBeat({
+  paragraph,
+  people,
+  lead,
+}: {
+  paragraph: string;
+  people: BriefingPerson[];
+  lead: BriefingPerson | null;
+}) {
+  const textId = useId();
+  const textMeasureRef = useRef<HTMLParagraphElement>(null);
+  const expandedMeasureRef = useRef<HTMLParagraphElement>(null);
+  const hasExpandedRef = useRef(false);
+  const [layout, setLayout] = useState<SnippetLayout>(UNMEASURED_SNIPPET);
+  const [expanded, setExpanded] = useState(false);
+  const [showEllipsis, setShowEllipsis] = useState(true);
+  const [motionReady, setMotionReady] = useState(false);
+
+  const profileHref = lead ? `/person/${lead.id}` : null;
+  const peopleKey = people.map((person) => `${person.id}:${person.name}`).join("|");
+
+  useLayoutEffect(() => {
+    const textEl = textMeasureRef.current;
+    const expandedEl = expandedMeasureRef.current;
+    if (!textEl || !expandedEl) return;
+
+    const measure = () => {
+      if (textEl.clientWidth === 0) return;
+      const computed = getComputedStyle(textEl);
+      const fontSize = Number.parseFloat(computed.fontSize);
+      const lineHeight = briefingLineHeightPx(computed.lineHeight, fontSize);
+      const collapsedPx = briefingSnippetMaxHeightPx(lineHeight);
+      const truncated = isBriefingTextTruncated(textEl.scrollHeight, lineHeight);
+      // +1px so a subpixel descender isn't clipped when the row is open.
+      const expandedPx = Math.max(expandedEl.scrollHeight + 1, collapsedPx);
+      setLayout((prev) => {
+        if (
+          prev.measured &&
+          prev.truncated === truncated &&
+          prev.collapsedPx === collapsedPx &&
+          prev.expandedPx === expandedPx
+        ) {
+          return prev;
+        }
+        return { measured: true, truncated, collapsedPx, expandedPx };
+      });
+    };
+
+    measure();
+    const observer = new ResizeObserver(measure);
+    observer.observe(textEl);
+    return () => observer.disconnect();
+  }, [paragraph, peopleKey, profileHref]);
+
+  useLayoutEffect(() => {
+    if (!layout.measured) return;
+    if (!layout.truncated) {
+      setShowEllipsis(false);
+      return;
+    }
+    if (expanded) {
+      hasExpandedRef.current = true;
+      setShowEllipsis(false);
+      return;
+    }
+    if (!hasExpandedRef.current) {
+      setShowEllipsis(true);
+      return;
+    }
+    if (window.matchMedia("(prefers-reduced-motion: reduce)").matches) {
+      setShowEllipsis(true);
+      return;
+    }
+    const timer = window.setTimeout(() => setShowEllipsis(true), BRIEFING_EXPAND_MS);
+    return () => window.clearTimeout(timer);
+  }, [expanded, layout.measured, layout.truncated]);
+
+  // Turn the height transition on after the measured height has painted,
+  // so the first clamp doesn't animate from auto.
+  useEffect(() => {
+    if (!layout.measured || motionReady) return;
+    setMotionReady(true);
+  }, [layout.measured, motionReady]);
+
+  const canExpand = shouldOfferBriefingExpand(layout.measured, layout.truncated);
+  const showVisit = shouldShowBriefingVisitLink(
+    Boolean(profileHref),
+    layout.measured,
+    layout.truncated,
+    expanded || !showEllipsis,
+  );
+  const clamp = showEllipsis && (!layout.measured || layout.truncated);
+  const clipPx = canExpand ? (expanded ? layout.expandedPx : layout.collapsedPx) : undefined;
+
+  const toggle = () => {
+    setShowEllipsis(false);
+    setExpanded((open) => !open);
+  };
+
+  const onClipTransitionEnd = (event: React.TransitionEvent<HTMLDivElement>) => {
+    if (event.propertyName !== "max-height" || event.target !== event.currentTarget) return;
+    if (!expanded && layout.truncated) setShowEllipsis(true);
+  };
+
+  return (
+    <div className="flex items-start gap-2.5 md:gap-3" data-testid="briefing-beat">
+      {lead ? (
+        <Link href={`/person/${lead.id}`} aria-label={lead.name} className="shrink-0">
+          <PersonAvatar
+            name={lead.name}
+            avatar={lead.avatar}
+            size="md"
+            className="h-10 w-10 md:h-12 md:w-12"
+          />
+        </Link>
+      ) : null}
+      <div className="relative min-w-0 flex-1">
+        {/* The button sits under the copy and receives taps on the clamped
+            text, including the ellipsis. Name and "Visit profile" links
+            stay above it (`z-10` + `pointer-events-auto`) so they still
+            navigate. If a hit lands on the text layer instead, the wrapper
+            click toggles once and ignores anchors and the button. */}
+        <div
+          className={cn(
+            "relative min-w-0 rounded-sm",
+            canExpand && "cursor-pointer overflow-hidden",
+            canExpand && motionReady && "transition-[max-height] ease-out motion-reduce:transition-none",
+          )}
+          style={
+            clipPx != null
+              ? { maxHeight: clipPx, transitionDuration: `${BRIEFING_EXPAND_MS}ms` }
+              : undefined
+          }
+          onTransitionEnd={onClipTransitionEnd}
+          onClick={(event) => {
+            if (!canExpand) return;
+            if ((event.target as HTMLElement).closest("a, button")) return;
+            toggle();
+          }}
+        >
+          <div className={cn("relative z-10", canExpand && "pointer-events-none")}>
+            <p
+              id={textId}
+              data-testid="text-briefing-snippet"
+              className={cn(
+                "text-sm text-muted-foreground leading-relaxed",
+                canExpand && "pointer-events-none",
+                clamp && "line-clamp-3",
+              )}
+            >
+              {linkifyBriefingText(paragraph, people)}
+              {showVisit && profileHref ? (
+                <>
+                  {" "}
+                  <Link
+                    href={profileHref}
+                    className={BRIEFING_VISIT_LINK_CLASS}
+                    data-testid="link-briefing-visit-profile"
+                    onClick={(event) => event.stopPropagation()}
+                  >
+                    Visit profile
+                  </Link>
+                </>
+              ) : null}
+            </p>
+          </div>
+          {canExpand ? (
+            <button
+              type="button"
+              className="absolute inset-0 z-0 cursor-pointer border-0 bg-transparent p-0 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2 focus-visible:ring-offset-background"
+              aria-expanded={expanded}
+              aria-controls={textId}
+              data-testid="button-briefing-snippet"
+              onClick={(event) => {
+                event.stopPropagation();
+                toggle();
+              }}
+            >
+              <span className="sr-only">{briefingExpandLabel(expanded, lead?.name ?? null)}</span>
+            </button>
+          ) : null}
+        </div>
+        <div
+          aria-hidden
+          className="pointer-events-none invisible absolute inset-x-0 top-0 -z-10 h-0 overflow-hidden"
+        >
+          <p ref={textMeasureRef} className="text-sm leading-relaxed">
+            {linkifyBriefingText(paragraph, people)}
+          </p>
+          <p ref={expandedMeasureRef} className="text-sm leading-relaxed">
+            {linkifyBriefingText(paragraph, people)}
+            {profileHref ? (
+              <>
+                {" "}
+                <span className="whitespace-nowrap text-sm">Visit profile</span>
+              </>
+            ) : null}
+          </p>
+        </div>
+      </div>
+    </div>
+  );
+}
+
 function BriefingBody({
   paragraphs,
   body,
@@ -153,30 +402,18 @@ function BriefingBody({
   people?: Array<{ id: string; name: string; avatar?: string | null }>;
 }) {
   const blocks = paragraphs?.length ? paragraphs : [body];
-  const linkPeople = people ?? [];
+  const linkPeople = people ?? EMPTY_BRIEFING_PEOPLE;
 
   return (
     <div className="mt-3 space-y-3 md:space-y-4">
-      {blocks.map((paragraph, i) => {
-        const lead = paragraphs?.length ? findLeadPerson(paragraph, linkPeople) : null;
-        return (
-          <div key={i} className="flex items-start gap-2.5 md:items-center md:gap-3">
-            {lead ? (
-              <Link href={`/person/${lead.id}`} aria-label={lead.name} className="shrink-0 md:self-center">
-                <PersonAvatar
-                  name={lead.name}
-                  avatar={lead.avatar}
-                  size="md"
-                  className="h-10 w-10 md:h-12 md:w-12"
-                />
-              </Link>
-            ) : null}
-            <p className="min-w-0 flex-1 text-sm text-muted-foreground leading-relaxed line-clamp-3 md:line-clamp-none">
-              {linkifyBriefingText(paragraph, linkPeople)}
-            </p>
-          </div>
-        );
-      })}
+      {blocks.map((paragraph, i) => (
+        <BriefingBeat
+          key={`${i}:${paragraph}`}
+          paragraph={paragraph}
+          people={linkPeople}
+          lead={paragraphs?.length ? findLeadPerson(paragraph, linkPeople) : null}
+        />
+      ))}
     </div>
   );
 }
