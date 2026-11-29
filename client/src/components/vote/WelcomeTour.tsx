@@ -8,6 +8,7 @@ import { isNativeApp } from "@/lib/nativeOAuth";
 import { isNativeSurface } from "@/lib/nativeCopy";
 import { pointerStayedWithinSlop } from "@/components/vote/swipeGesture";
 import { VOTE_FEED_REVEAL_FIRST_MATCHUP, VOTE_STICKY_BAND_REVEAL } from "@/lib/voteMixedFeed";
+import { armTourClickShield } from "@/lib/tourClickShield";
 import { cn } from "@/lib/utils";
 import {
   CATEGORY_BAND_TEST_ID,
@@ -408,19 +409,9 @@ function barWidth(value: number): string {
   return `${Math.min(100, Math.max(0, value))}%`;
 }
 
-/** Eat the pointerup and click that follow a Skip press, so they cannot land on a card. */
+/** Catch the click that follows Skip or Done, so it cannot land on a vote control. */
 function swallowTrailingPointer(): void {
-  if (typeof document === "undefined") return;
-  const stop = (event: Event) => {
-    event.preventDefault();
-    event.stopPropagation();
-  };
-  document.addEventListener("pointerup", stop, true);
-  document.addEventListener("click", stop, true);
-  window.setTimeout(() => {
-    document.removeEventListener("pointerup", stop, true);
-    document.removeEventListener("click", stop, true);
-  }, 500);
+  armTourClickShield();
 }
 
 /**

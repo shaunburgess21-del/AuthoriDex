@@ -3,12 +3,15 @@ import { AnimatePresence, motion } from "framer-motion";
 import { EyeOff, Filter, ThumbsDown, ThumbsUp } from "lucide-react";
 import { cn } from "@/lib/utils";
 import {
+  CARD_TOUR_PIN_ATTR,
   CARD_TOUR_ROLES,
   CARD_TOUR_TARGET_ATTR,
   CARD_TYPE_TOUR_SECTION_ID,
   cardTypeTourAnnouncement,
+  cardTypeTourBackEnabled,
   cardTypeTourNextLabel,
   cardTypeTourPlan,
+  pickTourCardIndex,
   placeAnchoredPanel,
   placeBubbleClearOfPanel,
   subscribeCardTypeTour,
@@ -16,7 +19,9 @@ import {
   type CardTourRole,
   type CardTypeTourKind,
   type CardTypeTourStep,
+  type TourCardBox,
 } from "@/lib/cardTypeTour";
+import { armTourClickShield } from "@/lib/tourClickShield";
 import {
   isWelcomeTourActive,
   lockDocumentScroll,
@@ -75,37 +80,43 @@ function sameBox(a: RectBox | null, b: RectBox | null): boolean {
   );
 }
 
-/**
- * The control on the card the visitor is looking at.
- * A hidden responsive copy and an off-screen swipe slide lose.
- */
+/** One control inside the pinned card. Hidden copies of that card are skipped. */
 function findTourTarget(root: ParentNode, role: CardTourRole): HTMLElement | null {
   const nodes = root.querySelectorAll<HTMLElement>(`[${CARD_TOUR_TARGET_ATTR}="${role}"]`);
-  let visible: HTMLElement | null = null;
-  let visibleArea = 0;
-  let active: HTMLElement | null = null;
-  let closest: HTMLElement | null = null;
-  let closestDist = Infinity;
-  const viewRight = window.innerWidth;
-  const viewBottom = window.innerHeight;
+  let fallback: HTMLElement | null = null;
   for (const node of nodes) {
     if (node.closest('[aria-hidden="true"]')) continue;
     const box = node.getBoundingClientRect();
     if (box.width <= 0 || box.height <= 0) continue;
-    const width = Math.min(box.right, viewRight) - Math.max(box.left, 0);
-    const height = Math.min(box.bottom, viewBottom) - Math.max(box.top, 0);
-    if (width > 0 && height > 0 && width * height > visibleArea) {
-      visible = node;
-      visibleArea = width * height;
-    }
-    if (!active && node.closest(".swiper-slide-active")) active = node;
-    const dist = box.bottom < 0 ? -box.bottom : box.top > viewBottom ? box.top - viewBottom : 0;
-    if (dist < closestDist) {
-      closest = node;
-      closestDist = dist;
+    if (!fallback) fallback = node;
+    if (box.bottom > 0 && box.top < window.innerHeight && box.right > 0 && box.left < window.innerWidth) {
+      return node;
     }
   }
-  return visible ?? active ?? closest;
+  return fallback;
+}
+
+function clearTourCardPin(root: ParentNode): void {
+  root.querySelectorAll<HTMLElement>(`[${CARD_TOUR_PIN_ATTR}]`).forEach((node) => {
+    node.removeAttribute(CARD_TOUR_PIN_ATTR);
+  });
+}
+
+/** The first fully visible card below the sticky header. Later steps stay on it. */
+function pinTourCard(section: HTMLElement): HTMLElement | null {
+  clearTourCardPin(section);
+  const slots = [...section.querySelectorAll<HTMLElement>(".hub-card-slot")];
+  const boxes: TourCardBox[] = slots.map((node) => {
+    if (node.closest('[aria-hidden="true"]')) {
+      return { top: 0, bottom: 0, left: 0, right: 0 };
+    }
+    const box = node.getBoundingClientRect();
+    return { top: box.top, bottom: box.bottom, left: box.left, right: box.right };
+  });
+  const index = pickTourCardIndex(boxes, stickyChromeBottom(), window.innerWidth, window.innerHeight);
+  const card = index == null ? null : slots[index] ?? null;
+  if (card) card.setAttribute(CARD_TOUR_PIN_ATTR, "");
+  return card;
 }
 
 /** Bottom of the site header plus the sticky Vote chip band. */
@@ -162,19 +173,9 @@ function waitForScrollEnd(reduce: boolean): Promise<void> {
   });
 }
 
-/** Eat the pointerup and click that follow Skip or Done, so they cannot land on a card. */
+/** Catch the click that follows Skip or Done, so it cannot land on a vote control. */
 function swallowTrailingPointer(): void {
-  if (typeof document === "undefined") return;
-  const stop = (event: Event) => {
-    event.preventDefault();
-    event.stopPropagation();
-  };
-  document.addEventListener("pointerup", stop, true);
-  document.addEventListener("click", stop, true);
-  window.setTimeout(() => {
-    document.removeEventListener("pointerup", stop, true);
-    document.removeEventListener("click", stop, true);
-  }, 500);
+  armTourClickShield();
 }
 
 function fitHole(
@@ -219,17 +220,28 @@ export function CardTypeTourHost() {
   const [panelHeight, setPanelHeight] = useState<number | null>(null);
   const bubbleRef = useRef<HTMLDivElement>(null);
   const panelRef = useRef<HTMLDivElement>(null);
+  const pinRef = useRef<HTMLElement | null>(null);
 
   useEffect(() => {
     return subscribeCardTypeTour(() => {
       const kind = takeCardTypeTourRequest();
       if (!kind || isWelcomeTourActive()) return;
       const section = document.getElementById(CARD_TYPE_TOUR_SECTION_ID[kind]);
+      const card = section ? pinTourCard(section) : null;
+      pinRef.current = card;
+      const root = card ?? section;
       const available = CARD_TOUR_ROLES.filter(
-        (role) => section != null && findTourTarget(section, role) != null,
+        (role) => root != null && findTourTarget(root, role) != null,
       );
       setRun({ kind, steps: cardTypeTourPlan(kind, available), index: 0 });
     });
+  }, []);
+
+  useEffect(() => {
+    return () => {
+      pinRef.current = null;
+      if (typeof document !== "undefined") clearTourCardPin(document);
+    };
   }, []);
 
   useEffect(() => {
@@ -276,7 +288,12 @@ export function CardTypeTourHost() {
     let ro: ResizeObserver | null = null;
     const measureNode = () => {
       const section = document.getElementById(sectionId);
-      return section ? findTourTarget(section, role) : null;
+      const pinned = pinRef.current?.isConnected
+        ? pinRef.current
+        : section?.querySelector<HTMLElement>(`[${CARD_TOUR_PIN_ATTR}]`) ?? null;
+      if (pinned) pinRef.current = pinned;
+      const root = pinned ?? section;
+      return root ? findTourTarget(root, role) : null;
     };
     const publish = () => {
       const box = toBox(measureNode());
@@ -329,11 +346,17 @@ export function CardTypeTourHost() {
   }, [step?.id]);
 
   const rect = spot && step && spot.id === step.id ? spot.box : null;
+  // Keep the previous hole while the next control is measured, so the scrim
+  // does not flash across the whole card between steps.
+  const holeRect = rect ?? spot?.box ?? null;
   const showPanel = (step?.role === "comments" || step?.role === "category") && rect != null;
   const categoryName = (() => {
     if (!run || step?.role !== "category") return "this category";
     const section = document.getElementById(CARD_TYPE_TOUR_SECTION_ID[run.kind]);
-    const node = section ? findTourTarget(section, "category") : null;
+    const pinned = pinRef.current?.isConnected
+      ? pinRef.current
+      : section?.querySelector<HTMLElement>(`[${CARD_TOUR_PIN_ATTR}]`) ?? null;
+    const node = findTourTarget(pinned ?? section ?? document, "category");
     const text = node?.textContent?.replace(/\s+/g, " ").trim() ?? "";
     return text || "this category";
   })();
@@ -399,12 +422,20 @@ export function CardTypeTourHost() {
       viewportHeight: window.innerHeight,
     }),
   };
-  const hole = rect && step.role !== "empty" ? fitHole(rect, insets) : null;
+  const hole = holeRect && step.role !== "empty" ? fitHole(holeRect, insets) : null;
   const nextLabel = cardTypeTourNextLabel(run.index, run.steps.length);
 
   const close = () => {
     swallowTrailingPointer();
+    pinRef.current = null;
+    if (typeof document !== "undefined") clearTourCardPin(document);
     setRun(null);
+  };
+  const onBack = () => {
+    setRun((current) => {
+      if (!current || !cardTypeTourBackEnabled(current.index)) return current;
+      return { ...current, index: current.index - 1 };
+    });
   };
   const onNext = () => {
     if (!run || run.index + 1 >= run.steps.length) {
@@ -506,7 +537,16 @@ export function CardTypeTourHost() {
             />
           ))}
         </div>
-        <div className="mt-3 flex h-11 shrink-0 items-center justify-between gap-3">
+        <div className="mt-3 flex h-11 shrink-0 items-center gap-2">
+          <button
+            type="button"
+            data-testid="card-type-tour-back"
+            disabled={!cardTypeTourBackEnabled(run.index)}
+            onClick={onBack}
+            className="pointer-events-auto relative z-[91] inline-flex h-11 min-w-0 flex-1 items-center justify-center rounded-md border border-border bg-background px-2.5 text-sm font-semibold text-foreground hover:bg-muted focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring disabled:pointer-events-none disabled:opacity-40"
+          >
+            Back
+          </button>
           <button
             type="button"
             onPointerDown={(event) => {
@@ -520,7 +560,7 @@ export function CardTypeTourHost() {
               close();
             }}
             data-testid="card-type-tour-skip"
-            className="pointer-events-auto relative z-[91] inline-flex h-11 min-w-[5.5rem] items-center justify-center rounded-md border border-border bg-background px-3 text-sm font-semibold text-foreground hover:bg-muted focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
+            className="pointer-events-auto relative z-[91] inline-flex h-11 min-w-0 flex-1 items-center justify-center rounded-md border border-border bg-background px-2.5 text-sm font-semibold text-foreground hover:bg-muted focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
           >
             Skip
           </button>
@@ -528,7 +568,7 @@ export function CardTypeTourHost() {
             type="button"
             onClick={onNext}
             data-testid="card-type-tour-next"
-            className="inline-flex h-11 min-w-[7rem] items-center justify-center rounded-full bg-cyan-500 px-4 text-sm font-semibold text-white hover:bg-cyan-400 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
+            className="inline-flex h-11 min-w-[6.25rem] shrink-0 items-center justify-center rounded-full bg-cyan-500 px-4 text-sm font-semibold text-white hover:bg-cyan-400 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
           >
             {nextLabel}
           </button>

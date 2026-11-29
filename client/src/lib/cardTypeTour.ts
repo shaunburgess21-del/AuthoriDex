@@ -9,6 +9,9 @@
 
 export const CARD_TOUR_TARGET_ATTR = "data-card-tour";
 
+/** Set on the one card every step of a tour measures. */
+export const CARD_TOUR_PIN_ATTR = "data-card-tour-pin";
+
 export const CARD_TOUR_ROLES = ["vote", "comments", "category"] as const;
 
 export type CardTourRole = (typeof CARD_TOUR_ROLES)[number];
@@ -78,7 +81,7 @@ const STEPS: Record<CardTypeTourKind, readonly CardTypeTourStep[]> = {
       id: "sentiment:category",
       role: "category",
       title: "Category pill",
-      body: "Tap the pill to filter polls in this category. Nothing here is applied.",
+      body: "Tap the pill for more options in this category. Nothing here is applied.",
     },
   ],
   matchup: [
@@ -98,7 +101,7 @@ const STEPS: Record<CardTypeTourKind, readonly CardTypeTourStep[]> = {
       id: "matchup:category",
       role: "category",
       title: "Category pill",
-      body: "Tap the pill to filter matchups in this category. Nothing here is applied.",
+      body: "Tap the pill for more options in this category. Nothing here is applied.",
     },
   ],
   opinion: [
@@ -118,7 +121,7 @@ const STEPS: Record<CardTypeTourKind, readonly CardTypeTourStep[]> = {
       id: "opinion:category",
       role: "category",
       title: "Category pill",
-      body: "Tap the pill to filter these polls by category. Nothing here is applied.",
+      body: "Tap the pill for more options in this category. Nothing here is applied.",
     },
   ],
   rating: [
@@ -138,7 +141,7 @@ const STEPS: Record<CardTypeTourKind, readonly CardTypeTourStep[]> = {
       id: "rating:category",
       role: "category",
       title: "Category pill",
-      body: "Tap the pill to filter people in this category. Nothing here is applied.",
+      body: "Tap the pill for more options in this category. Nothing here is applied.",
     },
   ],
   induction: [
@@ -158,7 +161,7 @@ const STEPS: Record<CardTypeTourKind, readonly CardTypeTourStep[]> = {
       id: "induction:category",
       role: "category",
       title: "Category pill",
-      body: "Tap the pill to filter candidates in this category. Nothing here is applied.",
+      body: "Tap the pill for more options in this category. Nothing here is applied.",
     },
   ],
   curate: [
@@ -178,7 +181,7 @@ const STEPS: Record<CardTypeTourKind, readonly CardTypeTourStep[]> = {
       id: "curate:category",
       role: "category",
       title: "Category pill",
-      body: "Tap the pill to filter profiles in this category. Nothing here is applied.",
+      body: "Tap the pill for more options in this category. Nothing here is applied.",
     },
   ],
 };
@@ -232,6 +235,11 @@ export function cardTypeTourNextLabel(index: number, count: number): "Next" | "D
   return "Next";
 }
 
+/** Back is present on every step and only does something after the first. */
+export function cardTypeTourBackEnabled(index: number): boolean {
+  return index > 0;
+}
+
 export function cardTypeTourAnnouncement(step: CardTypeTourStep): string {
   return `${step.title}. ${step.body}`;
 }
@@ -274,9 +282,46 @@ export interface AnchoredPanelBox {
   width: number;
 }
 
+/** Spotlight ring pad. The preview must clear the ring, not only the control. */
+export const CARD_TOUR_SPOTLIGHT_PAD = 8;
+
+export interface TourCardBox {
+  top: number;
+  bottom: number;
+  left: number;
+  right: number;
+}
+
+/**
+ * First card that sits fully below the sticky header and inside the viewport.
+ * A card tucked under the header is skipped. A card taller than the viewport
+ * is used once its top is below the header. Zero-size copies are ignored.
+ */
+export function pickTourCardIndex(
+  cards: readonly TourCardBox[],
+  chromeBottom: number,
+  viewportWidth: number,
+  viewportHeight: number,
+): number | null {
+  const usable = cards
+    .map((card, index) => ({ card, index }))
+    .filter(({ card }) => card.right - card.left > 1 && card.bottom - card.top > 1);
+  const inLane = usable.filter(({ card }) => card.left >= -1 && card.right <= viewportWidth + 1);
+  const pool = inLane.length > 0 ? inLane : usable;
+  const fully = pool.filter(
+    ({ card }) => card.top >= chromeBottom - 1 && card.bottom <= viewportHeight + 1,
+  );
+  if (fully.length > 0) return fully[0].index;
+  const belowHeader = pool.filter(({ card }) => card.top >= chromeBottom - 1 && card.bottom > chromeBottom);
+  if (belowHeader.length > 0) return belowHeader[0].index;
+  const visible = pool.filter(({ card }) => card.bottom > chromeBottom && card.top < viewportHeight);
+  if (visible.length > 0) return visible[0].index;
+  return pool[0]?.index ?? null;
+}
+
 /**
  * Put a demo panel next to a control without sliding under `topInset`
- * (the sticky header and chip band).
+ * (the sticky header and chip band) and without covering the control.
  */
 export function placeAnchoredPanel(args: {
   anchor: { top: number; left: number; width: number; height: number };
@@ -289,21 +334,39 @@ export function placeAnchoredPanel(args: {
   sideInset?: number;
   gap?: number;
 }): AnchoredPanelBox {
-  const gap = args.gap ?? 8;
+  const gap = args.gap ?? 12;
   const side = args.sideInset ?? 8;
   const bottomInset = args.bottomInset ?? 8;
+  const clearance = gap + CARD_TOUR_SPOTLIGHT_PAD;
   const width = Math.max(160, Math.min(args.panelWidth, args.viewportWidth - side * 2));
   const minLeft = side;
   const maxLeft = Math.max(minLeft, args.viewportWidth - side - width);
   const left = Math.min(maxLeft, Math.max(minLeft, args.anchor.left));
   const minTop = args.topInset;
-  const below = args.anchor.top + args.anchor.height + gap;
-  const above = args.anchor.top - gap - args.panelHeight;
+  const below = args.anchor.top + args.anchor.height + clearance;
+  const above = args.anchor.top - clearance - args.panelHeight;
   const roomBelow = args.viewportHeight - bottomInset - below;
   const roomAbove = above - minTop;
-  const rawTop = roomBelow >= args.panelHeight || roomBelow >= roomAbove ? below : above;
-  const maxTop = Math.max(minTop, args.viewportHeight - bottomInset - args.panelHeight);
-  const top = Math.min(maxTop, Math.max(minTop, rawTop));
+  const preferBelow = roomBelow >= args.panelHeight || roomBelow >= roomAbove;
+  let top = preferBelow ? below : above;
+  const coversAnchor = (value: number) =>
+    boxesOverlap(
+      { top: value, left, width, height: args.panelHeight },
+      {
+        top: args.anchor.top - CARD_TOUR_SPOTLIGHT_PAD,
+        left: args.anchor.left - CARD_TOUR_SPOTLIGHT_PAD,
+        width: args.anchor.width + CARD_TOUR_SPOTLIGHT_PAD * 2,
+        height: args.anchor.height + CARD_TOUR_SPOTLIGHT_PAD * 2,
+      },
+    );
+  if (coversAnchor(top)) {
+    if (!coversAnchor(below)) top = below;
+    else if (above >= minTop && !coversAnchor(above)) top = above;
+    else top = below;
+  }
+  // Keep the preview under the sticky header only when that does not
+  // land it on the spotlighted control.
+  if (top < minTop && !coversAnchor(minTop)) top = minTop;
   return { top, left, width };
 }
 

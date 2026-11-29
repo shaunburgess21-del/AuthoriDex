@@ -133,6 +133,7 @@ import { StepModal } from "@/components/StepModal";
 import { CardTypeTourHost } from "@/components/vote/CardTypeTour";
 import { WelcomeTourHost } from "@/components/vote/WelcomeTour";
 import { cardTypeTourForSection, requestCardTypeTour } from "@/lib/cardTypeTour";
+import { publishVoteTourSection } from "@/lib/showMeHow";
 import {
   practiceVoteState,
   publishPracticeCandidates,
@@ -1289,6 +1290,10 @@ export default function VotePage() {
     const section = voteHubReturn?.activeSection;
     return (section as SectionToggle) || "All";
   });
+  useEffect(() => {
+    publishVoteTourSection(activeSection);
+    return () => publishVoteTourSection("All");
+  }, [activeSection]);
   const [mixedFeedSearch, setMixedFeedSearch] = useState(() => {
     if (voteHubReturn?.activeSection !== "All") return "";
     // Desktop All restores each section's own search box, not the mix field.

@@ -48,7 +48,8 @@ import { logInsightsEvent } from "@/lib/insights-telemetry";
 import { VoxMark } from "@/components/VoxMark";
 import { InfoHint } from "@/components/InfoHint";
 import { useAccountWinRate } from "@/hooks/useAccountWinRate";
-import { requestWelcomeTour, tourReplayDestination } from "@/lib/welcomeTour";
+import { showMeHow } from "@/lib/showMeHow";
+import { tourReplayDestination } from "@/lib/welcomeTour";
 
 
 // Referral reward derives from credit-config so the menu label tracks the
@@ -486,7 +487,7 @@ export function UserMenu() {
   const replayPending = useRef(false);
 
   const beginReplay = () => {
-    requestWelcomeTour("menu");
+    showMeHow("menu");
     const path = typeof window === "undefined" ? "" : window.location.pathname;
     const destination = tourReplayDestination(path);
     if (destination) setLocation(destination);

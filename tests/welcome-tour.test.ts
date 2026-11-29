@@ -145,7 +145,8 @@ describe("welcome tour seen state", () => {
     );
     assert.match(model, /anonBudgetProvesVote/);
     assert.equal(model.includes("requestWelcomeTour"), false);
-    assert.match(checklist, /requestWelcomeTour\("link"\)/);
+    assert.equal(checklist.includes("requestWelcomeTour"), false);
+    assert.match(checklist, /showMeHow\("link"\)/);
   });
 
   it("ignores storage that throws", () => {
@@ -355,8 +356,8 @@ describe("welcome tour entry points", () => {
   it("starts from the checklist in place, and from replay on the vote hub", () => {
     assert.match(checklist, /data-testid="vote-welcome-tour-slot"/);
     assert.match(checklist, /className="mt-3 h-32"/);
-    assert.match(checklist, /requestWelcomeTour\("link"\)/);
-    assert.match(preview, /requestWelcomeTour\("preview"\)/);
+    assert.match(checklist, /showMeHow\("link"\)/);
+    assert.match(preview, /showMeHow\("preview"\)/);
     assert.match(preview, /tour_preview_tapped/);
     assert.match(preview, /welcome-tour-preview-bar/);
     assert.equal(preview.includes("usePrefersReducedMotion"), false);
@@ -365,7 +366,7 @@ describe("welcome tour entry points", () => {
     assert.match(css, /@keyframes welcome-tour-preview-bar/);
     assert.match(css, /@keyframes welcome-tour-preview-finger/);
     assert.match(css, /prefers-reduced-motion: reduce/);
-    assert.match(menu, /requestWelcomeTour\("menu"\)/);
+    assert.match(menu, /showMeHow\("menu"\)/);
     assert.match(votePage, /requestWelcomeTour\("footer"\)/);
     assert.match(menu, /button-show-me-how/);
     assert.equal(tourReplayDestination("/"), null);

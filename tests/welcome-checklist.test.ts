@@ -334,7 +334,7 @@ describe("welcome checklist on the vote page", () => {
     assert.match(checklist, /aria-label="Dismiss welcome checklist"/);
     assert.match(checklist, /<ul /);
     assert.equal(checklist.includes("href={WELCOME_HOW_IT_WORKS_HREF}"), false);
-    assert.match(checklist, /requestWelcomeTour\("link"\)/);
+    assert.match(checklist, /showMeHow\("link"\)/);
     assert.match(checklist, /\{WELCOME_HOW_IT_WORKS_LABEL\}/);
     assert.equal(WELCOME_HOW_IT_WORKS_HREF, "/how-it-works");
     assert.equal(WELCOME_HOW_IT_WORKS_LABEL, "Show me how");

@@ -1,6 +1,6 @@
 import { useEffect } from "react";
 import { logFunnelEvent } from "@/lib/funnelTelemetry";
-import { requestWelcomeTour } from "@/lib/welcomeTour";
+import { showMeHow } from "@/lib/showMeHow";
 
 /**
  * Fixed-height illustration inside the welcome checklist. A finger taps one
@@ -20,7 +20,7 @@ export function WelcomeTourPreview() {
       aria-label="Show me how. Play the welcome tour."
       onClick={() => {
         logFunnelEvent("tour_preview_tapped", "vote");
-        requestWelcomeTour("preview");
+        showMeHow("preview");
       }}
       className="relative h-full w-full overflow-hidden rounded-xl border border-cyan-500/30 bg-card text-left focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring dark:border-cyan-400/25"
     >
