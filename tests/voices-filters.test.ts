@@ -425,6 +425,13 @@ test("Favourites sits on the mode row and stays a personIds toggle", () => {
   const chip = bar.slice(chipStart, bar.indexOf("</button>", chipStart));
   assert.match(chip, /Favorites/);
   assert.doesNotMatch(chip, /Star/);
+  const panelStart = bar.indexOf('data-testid="voices-favourites-panel"');
+  assert.ok(panelStart >= 0 && panelStart < rowStart);
+  const panel = bar.slice(panelStart, bar.indexOf("</button>", panelStart));
+  assert.match(panel, /Favorites/);
+  assert.doesNotMatch(panel, /Star/);
+  assert.doesNotMatch(panel, /gap-1\.5/);
+  assert.doesNotMatch(bar, /\bStar\b/);
   const modeTab = bar.slice(bar.indexOf("function modeTabClass"), bar.indexOf("interface VoicesFilterBarProps"));
   assert.doesNotMatch(modeTab, /gap-1/);
   assert.doesNotMatch(bar, /My favourites/);

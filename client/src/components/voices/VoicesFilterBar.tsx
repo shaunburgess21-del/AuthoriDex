@@ -1,7 +1,7 @@
 import { useEffect, useMemo, useRef, useState, type RefObject } from "react";
 import { createPortal } from "react-dom";
 import { useQuery } from "@tanstack/react-query";
-import { Check, Search, SlidersHorizontal, Star, X } from "lucide-react";
+import { Check, Search, SlidersHorizontal, X } from "lucide-react";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { useCategoryRegistry } from "@/hooks/useCategoryRegistry";
@@ -405,14 +405,13 @@ export function VoicesFilterBar({
             aria-pressed={favouritesActive}
             data-testid="voices-favourites-panel"
             className={cn(
-              "mb-2 inline-flex items-center gap-1.5 border px-3 py-1.5 text-xs font-medium",
+              "mb-2 border px-3 py-1.5 text-xs font-medium transition-colors",
               CATEGORY_CHIP_RADIUS,
               favouritesActive
                 ? "border-amber-500/50 bg-amber-500/15 text-amber-700 dark:text-amber-300"
                 : "border-border bg-background text-muted-foreground hover:text-foreground",
             )}
           >
-            <Star className={cn("h-3.5 w-3.5", favouritesActive && "fill-current")} />
             Favorites
           </button>
         )}
