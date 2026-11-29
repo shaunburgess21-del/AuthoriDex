@@ -16,8 +16,10 @@ import {
   elementCanScrollVertically,
   hasHorizontalOverflow,
   overflowXAllowsPan,
+  PAGING_LOCK_PX,
   claimPointerAxis,
   pagingSwipeShouldYield,
+  pointerStayedWithinSlop,
   pointerStartsInScreenEdge,
   pointerTargetYieldsSwipeNav,
   shouldSuppressPostSwipeClick,
@@ -215,6 +217,18 @@ test("screen-edge inset uses viewport CSS pixels and ignores scaled coordinates"
   // A scaled x larger than the CSS viewport must not be treated as the right edge.
   assert.equal(pointerStartsInScreenEdge(550, 390, SWIPE_EDGE_INSET_PX), false);
   assert.equal(pointerStartsInScreenEdge(1270, 1280, SWIPE_EDGE_INSET_PX), true);
+});
+
+test("a practice press that reaches the pager lock is a drag, not a tap", () => {
+  assert.equal(PAGING_LOCK_PX, 12);
+  assert.equal(pointerStayedWithinSlop(0, 0, 0, 0), true);
+  assert.equal(pointerStayedWithinSlop(40, 80, 51, 80), true);
+  assert.equal(pointerStayedWithinSlop(40, 80, 52, 80), false);
+  assert.equal(pointerStayedWithinSlop(10, 10, 10, 30), false);
+  assert.equal(pointerStayedWithinSlop(0, 0, 8, 8), true);
+  assert.equal(pointerStayedWithinSlop(0, 0, 9, 9), false);
+  assert.equal(pointerStayedWithinSlop(Number.NaN, 0, 1, 0), false);
+  assert.equal(claimPointerAxis(PAGING_LOCK_PX, 0), "horizontal");
 });
 
 test("a vertical drag is not claimed, and a sideways drag is", () => {

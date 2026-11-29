@@ -25,10 +25,13 @@ import {
   primaryCanonicalId,
   reconcileSwipeQueueIndex,
   rememberSwipeSlot,
+  shouldPersistSwipeTipSeen,
   stepSwipeQueueIndex,
   swipeSlotMemoryKey,
   swipeSlotStartIndex,
+  SWIPE_TIP_VISIBLE_RATIO,
   swipeTipPhase,
+  swipeTipTargetVisible,
   syncSwipeSlotMemoryFilter,
   type MatchupQueueOptions,
   type SwipeTrialMatchup,
@@ -284,6 +287,8 @@ export function MatchupCategorySwipe<T extends SwipeTrialMatchup>({
   const [frameHeight, setFrameHeight] = useState<number | null>(null);
   const [smoothHeight, setSmoothHeight] = useState(false);
   const [inView, setInView] = useState(false);
+  const [tipInView, setTipInView] = useState(false);
+  const tipInViewRef = useRef(false);
   const [tipOpen, setTipOpen] = useState(false);
   const tipDismissed = useRef(false);
   const peekedFor = useRef(new Set<string>());
@@ -326,6 +331,34 @@ export function MatchupCategorySwipe<T extends SwipeTrialMatchup>({
   }, [paging]);
 
   useEffect(() => {
+    const node = frameRef.current;
+    if (!node || !paging) {
+      tipInViewRef.current = false;
+      setTipInView(false);
+      return;
+    }
+    const observer = new IntersectionObserver(
+      ([entry]) => {
+        const box = entry?.boundingClientRect;
+        const visible = entry
+          ? swipeTipTargetVisible({
+              top: box.top,
+              bottom: box.bottom,
+              height: box.height,
+              viewportHeight: entry.rootBounds?.height || window.innerHeight,
+              intersectionRatio: entry.intersectionRatio,
+            })
+          : false;
+        tipInViewRef.current = visible;
+        setTipInView((current) => (current === visible ? current : visible));
+      },
+      { threshold: [0, SWIPE_TIP_VISIBLE_RATIO, 1] },
+    );
+    observer.observe(node);
+    return () => observer.disconnect();
+  }, [paging]);
+
+  useEffect(() => {
     if (!paging || !inView || !hasNext || discoveryPeekDone) return;
     const id = displayedId;
     if (peekedFor.current.has(id)) return;
@@ -361,7 +394,7 @@ export function MatchupCategorySwipe<T extends SwipeTrialMatchup>({
       swipeTipPhase({
         offerNudge,
         paging,
-        inView,
+        inView: tipInView,
         seen: hasSeenSwipeTrialNudge(browserStorage()),
         swipeStarted: swipeTipBlocked,
         tourActive,
@@ -397,11 +430,16 @@ export function MatchupCategorySwipe<T extends SwipeTrialMatchup>({
       observer?.disconnect();
       window.removeEventListener(SWIPE_TIP_BLOCK_EVENT, onBlock);
     };
-  }, [inView, offerNudge, paging, tipOpen, tourActive]);
+  }, [offerNudge, paging, tipInView, tipOpen, tourActive]);
 
   const dismissTip = useCallback(
     (reason: "dismissed" | "timeout" | "swipe") => {
       if (!tipOpenRef.current || tipDismissed.current) return;
+      if (!shouldPersistSwipeTipSeen(reason, tipInViewRef.current)) {
+        tipOpenRef.current = false;
+        setTipOpen(false);
+        return;
+      }
       tipDismissed.current = true;
       tipOpenRef.current = false;
       markSwipeTrialNudgeSeen(browserStorage());
@@ -415,6 +453,11 @@ export function MatchupCategorySwipe<T extends SwipeTrialMatchup>({
 
   useEffect(() => {
     if (!tipOpen) return;
+    if (!tipInView) {
+      tipOpenRef.current = false;
+      setTipOpen(false);
+      return;
+    }
     if (!nudgeShownLogged) {
       nudgeShownLogged = true;
       logFunnelEvent("swipe_trial_nudge_shown", SURFACE, sourceMeta());
@@ -433,7 +476,7 @@ export function MatchupCategorySwipe<T extends SwipeTrialMatchup>({
       window.clearTimeout(timer);
       window.removeEventListener("pointerdown", onPointerDown, true);
     };
-  }, [dismissTip, sourceMeta, tipOpen]);
+  }, [dismissTip, sourceMeta, tipInView, tipOpen]);
 
   const onDotClick = (slideIndex: number) => {
     if (slideIndex === safeIndex || draggingRef.current) return;

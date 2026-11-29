@@ -96,10 +96,49 @@ export interface SwipeTipInput {
   vsTipVisible: boolean;
 }
 
+/** The card must be this much on screen, and its top (where the tip sits) inside the viewport. */
+export const SWIPE_TIP_VISIBLE_RATIO = 0.6;
+
+export interface SwipeTipVisibility {
+  top: number;
+  bottom: number;
+  height: number;
+  viewportHeight: number;
+  intersectionRatio: number;
+  minRatio?: number;
+}
+
+/**
+ * The tip's card is actually on screen. A sliver under the checklist is not.
+ * The hint is pinned to the top of the card, so that edge has to be in the viewport too.
+ */
+export function swipeTipTargetVisible(input: SwipeTipVisibility): boolean {
+  const minRatio = input.minRatio ?? SWIPE_TIP_VISIBLE_RATIO;
+  if (![input.top, input.bottom, input.height, input.viewportHeight, input.intersectionRatio].every(Number.isFinite)) {
+    return false;
+  }
+  if (!(input.height > 0) || !(input.viewportHeight > 0)) return false;
+  if (!(input.intersectionRatio >= minRatio)) return false;
+  return input.top >= 0 && input.top < input.viewportHeight && input.bottom > input.top;
+}
+
+/**
+ * A swipe or a dot tap is seen immediately. The timeout only counts once
+ * the card (and the tip on it) is in the viewport.
+ */
+export function shouldPersistSwipeTipSeen(
+  reason: "dismissed" | "timeout" | "swipe",
+  cardVisible: boolean,
+): boolean {
+  if (reason === "swipe") return true;
+  return cardVisible;
+}
+
 /**
  * The once-only swipe hint. It is not touch-only: mouse and pointer use the
  * same decision. A visible VS tip waits; it does not cancel the hint.
  * The welcome tour, a stored seen flag, or a swipe that already happened skips it.
+ * `inView` is the strict on-screen check: below the fold waits, it does not mark the tip seen.
  */
 export function swipeTipPhase(input: SwipeTipInput): "show" | "wait" | "skip" {
   if (input.tourActive || !input.offerNudge || !input.paging || input.seen || input.swipeStarted) {
