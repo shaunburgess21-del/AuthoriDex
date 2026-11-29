@@ -108,6 +108,31 @@ export interface SwipeTipVisibility {
   minRatio?: number;
 }
 
+/** Fraction of the card that overlaps the viewport. 0 when it has no height yet. */
+export function swipeTipVisibleRatio(
+  rect: { top: number; bottom: number; height: number },
+  viewportHeight: number,
+): number {
+  if (!(rect.height > 0) || !(viewportHeight > 0)) return 0;
+  const top = Math.max(rect.top, 0);
+  const bottom = Math.min(rect.bottom, viewportHeight);
+  return Math.max(0, bottom - top) / rect.height;
+}
+
+/** Manual measurement for a mounted frame. Same rule as the observer callback. */
+export function swipeTipFrameVisible(
+  rect: { top: number; bottom: number; height: number },
+  viewportHeight: number,
+): boolean {
+  return swipeTipTargetVisible({
+    top: rect.top,
+    bottom: rect.bottom,
+    height: rect.height,
+    viewportHeight,
+    intersectionRatio: swipeTipVisibleRatio(rect, viewportHeight),
+  });
+}
+
 /**
  * The tip's card is actually on screen. A sliver under the checklist is not.
  * The hint is pinned to the top of the card, so that edge has to be in the viewport too.
@@ -132,6 +157,59 @@ export function shouldPersistSwipeTipSeen(
 ): boolean {
   if (reason === "swipe") return true;
   return cardVisible;
+}
+
+/**
+ * Whether the tip watcher is on a live frame, and whether that frame is on screen.
+ * `seen` is the session decision. Measurements before attach are ignored, so a
+ * late feed hydration cannot burn the tip, and a detach does not either.
+ */
+export interface SwipeTipWatch {
+  attached: boolean;
+  visible: boolean;
+  seen: boolean;
+}
+
+export interface SwipeTipPlan extends SwipeTipWatch {
+  /** Write the seen flag from this event. */
+  markSeen: boolean;
+  /** The card is on screen and the tip has not been used up. */
+  show: boolean;
+}
+
+export function initialSwipeTipWatch(seen = false): SwipeTipWatch {
+  return { attached: false, visible: false, seen };
+}
+
+export function planSwipeTip(
+  watch: SwipeTipWatch,
+  event:
+    | { type: "attach" }
+    | { type: "detach" }
+    | { type: "measure"; visible: boolean }
+    | { type: "timeout" }
+    | { type: "user-page" },
+): SwipeTipPlan {
+  const idle = { ...watch, markSeen: false, show: false };
+  switch (event.type) {
+    case "attach":
+      return { ...idle, attached: true };
+    case "detach":
+      return { ...idle, attached: false, visible: false };
+    case "measure": {
+      if (!watch.attached) return idle;
+      const visible = event.visible;
+      return { ...idle, visible, show: visible && !watch.seen };
+    }
+    case "timeout": {
+      const markSeen = shouldPersistSwipeTipSeen("timeout", watch.attached && watch.visible) && !watch.seen;
+      return { ...idle, seen: watch.seen || markSeen, markSeen, show: false };
+    }
+    case "user-page":
+      return { ...idle, seen: true, markSeen: !watch.seen, show: false };
+    default:
+      return idle;
+  }
 }
 
 /**

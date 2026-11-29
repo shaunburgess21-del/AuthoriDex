@@ -24,15 +24,17 @@ import {
   markSwipeTrialNudgeSeen,
   primaryCanonicalId,
   reconcileSwipeQueueIndex,
+  initialSwipeTipWatch,
+  planSwipeTip,
   rememberSwipeSlot,
-  shouldPersistSwipeTipSeen,
   stepSwipeQueueIndex,
   swipeSlotMemoryKey,
   swipeSlotStartIndex,
   SWIPE_TIP_VISIBLE_RATIO,
+  swipeTipFrameVisible,
   swipeTipPhase,
-  swipeTipTargetVisible,
   syncSwipeSlotMemoryFilter,
+  type SwipeTipWatch,
   type MatchupQueueOptions,
   type SwipeTrialMatchup,
   type SwipeTrialStorage,
@@ -281,7 +283,9 @@ export function MatchupCategorySwipe<T extends SwipeTrialMatchup>({
 
   const canStart = useCallback(() => !isDiscussionShellOpen(), []);
 
-  const frameRef = useRef<HTMLDivElement>(null);
+  const frameRef = useRef<HTMLDivElement | null>(null);
+  const tipWatchRef = useRef<SwipeTipWatch>(initialSwipeTipWatch(hasSeenSwipeTrialNudge(browserStorage())));
+  const releaseTipWatch = useRef<(() => void) | null>(null);
   const pageRef = useRef<HTMLDivElement>(null);
   const swipeRef = useRef<SwipeNavigatorHandle>(null);
   const [frameHeight, setFrameHeight] = useState<number | null>(null);
@@ -330,33 +334,66 @@ export function MatchupCategorySwipe<T extends SwipeTrialMatchup>({
     return () => observer.disconnect();
   }, [paging]);
 
-  useEffect(() => {
-    const node = frameRef.current;
-    if (!node || !paging) {
-      tipInViewRef.current = false;
-      setTipInView(false);
-      return;
-    }
-    const observer = new IntersectionObserver(
-      ([entry]) => {
-        const box = entry?.boundingClientRect;
-        const visible = entry
-          ? swipeTipTargetVisible({
-              top: box.top,
-              bottom: box.bottom,
-              height: box.height,
-              viewportHeight: entry.rootBounds?.height || window.innerHeight,
-              intersectionRatio: entry.intersectionRatio,
-            })
-          : false;
-        tipInViewRef.current = visible;
-        setTipInView((current) => (current === visible ? current : visible));
-      },
-      { threshold: [0, SWIPE_TIP_VISIBLE_RATIO, 1] },
-    );
-    observer.observe(node);
-    return () => observer.disconnect();
-  }, [paging]);
+  const publishTipWatch = useCallback((watch: SwipeTipWatch) => {
+    tipWatchRef.current = watch;
+    tipInViewRef.current = watch.visible && watch.attached;
+    setTipInView((current) => (current === tipInViewRef.current ? current : tipInViewRef.current));
+  }, []);
+
+  const measureTipFrame = useCallback(
+    (node: HTMLElement | null) => {
+      const viewportHeight = window.innerHeight || 0;
+      const visible = node ? swipeTipFrameVisible(node.getBoundingClientRect(), viewportHeight) : false;
+      const watch = planSwipeTip(
+        tipWatchRef.current,
+        node ? { type: "measure", visible } : { type: "detach" },
+      );
+      publishTipWatch(watch);
+      return watch;
+    },
+    [publishTipWatch],
+  );
+
+  // The frame mounts after the feed hydrates, and a checklist or late image
+  // can move it without a scroll. A callback ref re-attaches the watch to
+  // whatever node is actually on the page, and layout changes remeasure it.
+  const setTipFrame = useCallback(
+    (node: HTMLDivElement | null) => {
+      releaseTipWatch.current?.();
+      releaseTipWatch.current = null;
+      frameRef.current = node;
+      if (!node) {
+        publishTipWatch(planSwipeTip(tipWatchRef.current, { type: "detach" }));
+        return;
+      }
+      publishTipWatch(planSwipeTip(tipWatchRef.current, { type: "attach" }));
+      const measure = () => measureTipFrame(frameRef.current);
+      measure();
+      const io =
+        typeof IntersectionObserver === "undefined"
+          ? null
+          : new IntersectionObserver(() => measure(), { threshold: [0, SWIPE_TIP_VISIBLE_RATIO, 1] });
+      io?.observe(node);
+      const ro = typeof ResizeObserver === "undefined" ? null : new ResizeObserver(() => measure());
+      ro?.observe(node);
+      if (ro && document.documentElement) ro.observe(document.documentElement);
+      const onMove = () => measure();
+      window.addEventListener("scroll", onMove, { capture: true, passive: true });
+      window.addEventListener("resize", onMove);
+      const visual = window.visualViewport;
+      visual?.addEventListener("resize", onMove);
+      visual?.addEventListener("scroll", onMove);
+      releaseTipWatch.current = () => {
+        io?.disconnect();
+        ro?.disconnect();
+        window.removeEventListener("scroll", onMove, true);
+        window.removeEventListener("resize", onMove);
+        visual?.removeEventListener("resize", onMove);
+        visual?.removeEventListener("scroll", onMove);
+      };
+    },
+    [measureTipFrame, publishTipWatch],
+  );
 
   useEffect(() => {
     if (!paging || !inView || !hasNext || discoveryPeekDone) return;
@@ -379,6 +416,15 @@ export function MatchupCategorySwipe<T extends SwipeTrialMatchup>({
 
   useEffect(() => {
     if (tipOpen) return;
+    const node = frameRef.current;
+    if (node) {
+      const visible = swipeTipFrameVisible(node.getBoundingClientRect(), window.innerHeight || 0);
+      const watch = planSwipeTip(tipWatchRef.current, { type: "measure", visible });
+      if (watch.visible !== tipInViewRef.current || watch.attached !== tipWatchRef.current.attached) {
+        publishTipWatch(watch);
+        return;
+      }
+    }
     const openedAt = performance.now();
     let sawVsTip = false;
     let timer = 0;
@@ -430,12 +476,23 @@ export function MatchupCategorySwipe<T extends SwipeTrialMatchup>({
       observer?.disconnect();
       window.removeEventListener(SWIPE_TIP_BLOCK_EVENT, onBlock);
     };
-  }, [offerNudge, paging, tipInView, tipOpen, tourActive]);
+  }, [anchorId, liveSignature, offerNudge, paging, publishTipWatch, tipInView, tipOpen, tourActive]);
 
   const dismissTip = useCallback(
     (reason: "dismissed" | "timeout" | "swipe") => {
       if (!tipOpenRef.current || tipDismissed.current) return;
-      if (!shouldPersistSwipeTipSeen(reason, tipInViewRef.current)) {
+      const node = frameRef.current;
+      const visible = node ? swipeTipFrameVisible(node.getBoundingClientRect(), window.innerHeight || 0) : false;
+      const measured = planSwipeTip(
+        tipWatchRef.current,
+        node ? { type: "measure", visible } : { type: "detach" },
+      );
+      const decided =
+        reason === "swipe"
+          ? planSwipeTip(measured, { type: "user-page" })
+          : planSwipeTip(measured, { type: "timeout" });
+      publishTipWatch(decided);
+      if (!decided.markSeen) {
         tipOpenRef.current = false;
         setTipOpen(false);
         return;
@@ -446,7 +503,7 @@ export function MatchupCategorySwipe<T extends SwipeTrialMatchup>({
       setTipOpen(false);
       logFunnelEvent("swipe_trial_nudge_dismissed", SURFACE, sourceMeta({ reason }));
     },
-    [sourceMeta],
+    [publishTipWatch, sourceMeta],
   );
   dismissTipRef.current = dismissTip;
   tipOpenRef.current = tipOpen;
@@ -506,7 +563,7 @@ export function MatchupCategorySwipe<T extends SwipeTrialMatchup>({
   return (
     <div className="min-w-0" data-testid={`${kind}-category-swipe`}>
       <div
-        ref={frameRef}
+        ref={setTipFrame}
         className={cn(
           "swipe-trial-pager relative min-w-0 [overflow-anchor:none]",
           smoothHeight && "transition-[height] duration-300 ease-out motion-reduce:transition-none",

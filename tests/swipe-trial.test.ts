@@ -9,11 +9,13 @@ import {
   categoryFilterPrimaryId,
   firstSwipableFeedKey,
   firstSwipableMatchupId,
+  initialSwipeTipWatch,
   isSwipeTrialGateOpen,
   matchupMatchesCanonicalCategory,
   nearbyFeedCardIds,
   nearbyFeedMatchupIds,
   readSwipeSlot,
+  planSwipeTip,
   readSwipeTrialOverride,
   reconcileSwipeQueueIndex,
   rememberSwipeSlot,
@@ -473,11 +475,65 @@ test("the swipe tip stays unseen while its card is below the fold", () => {
   assert.equal(swipeTipPhase({ ...ready, inView: true }), "show");
 
   const pager = readFileSync(new URL("../client/src/components/vote/MatchupCategorySwipe.tsx", import.meta.url), "utf8");
-  assert.match(pager, /swipeTipTargetVisible/);
+  assert.match(pager, /setTipFrame/);
+  assert.match(pager, /planSwipeTip/);
+  assert.match(pager, /swipeTipFrameVisible/);
   assert.match(pager, /SWIPE_TIP_VISIBLE_RATIO/);
   assert.match(pager, /inView: tipInView/);
   assert.match(pager, /markSwipeTrialNudgeSeen\(browserStorage\(\)\)/);
   assert.match(pager, /blockSwipeTip\(\)/);
+  assert.match(pager, /liveSignature/);
+});
+
+test("a cold load can hydrate late and move the card off screen without burning the tip", () => {
+  let watch = initialSwipeTipWatch(false);
+  // Feed has not mounted the frame yet. A measurement must not stick.
+  watch = planSwipeTip(watch, { type: "measure", visible: true });
+  assert.equal(watch.visible, false);
+  assert.equal(watch.seen, false);
+  assert.equal(watch.show, false);
+
+  // Slot mounts below the fold.
+  watch = planSwipeTip(watch, { type: "attach" });
+  watch = planSwipeTip(watch, { type: "measure", visible: false });
+  assert.equal(watch.show, false);
+  assert.equal(watch.seen, false);
+
+  // Images and the checklist have not arrived. The short card is on screen.
+  watch = planSwipeTip(watch, { type: "measure", visible: true });
+  assert.equal(watch.show, true);
+  // Layout shift pushes it under the checklist. The timeout must not mark it seen.
+  watch = planSwipeTip(watch, { type: "measure", visible: false });
+  watch = planSwipeTip(watch, { type: "timeout" });
+  assert.equal(watch.seen, false);
+  assert.equal(watch.markSeen, false);
+
+  // The frame remounts when the feed hydrates, then the user scrolls it into view.
+  watch = planSwipeTip(watch, { type: "detach" });
+  assert.equal(watch.attached, false);
+  assert.equal(watch.seen, false);
+  watch = planSwipeTip(watch, { type: "attach" });
+  watch = planSwipeTip(watch, { type: "measure", visible: true });
+  assert.equal(watch.show, true);
+  assert.equal(watch.seen, false);
+
+  // A timeout while it is actually visible records the tip.
+  watch = planSwipeTip(watch, { type: "timeout" });
+  assert.equal(watch.markSeen, true);
+  assert.equal(watch.seen, true);
+
+  // A later remount does not bring it back.
+  watch = planSwipeTip(watch, { type: "detach" });
+  watch = planSwipeTip(watch, { type: "attach" });
+  watch = planSwipeTip(watch, { type: "measure", visible: true });
+  assert.equal(watch.show, false);
+
+  // A swipe or a far dot still counts while the card is off screen.
+  const fresh = initialSwipeTipWatch(false);
+  const paged = planSwipeTip(planSwipeTip(fresh, { type: "attach" }), { type: "user-page" });
+  assert.equal(paged.markSeen, true);
+  assert.equal(paged.seen, true);
+  assert.equal(paged.show, false);
 });
 
 test("the swipe hint shows once for mouse or touch, waits out the VS tip, and stays off after a swipe or the tour", () => {
