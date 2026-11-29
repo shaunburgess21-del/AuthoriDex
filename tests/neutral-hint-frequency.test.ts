@@ -202,6 +202,29 @@ describe("neutral hint is stored only after it is actually seen", () => {
     assert.equal(local.getItem(NEUTRAL_HINT_LAST_SHOWN_KEY), null);
   });
 
+  it("a swipe away before the 1.5s dwell leaves both keys unset", () => {
+    const { local, session } = installWindow();
+    assert.equal(beginNeutralHint("card-a", T0), "ok");
+    assert.equal(
+      shouldCommitNeutralHint({
+        held: true,
+        rendered: true,
+        onScreen: true,
+        deferred: false,
+        dwellMet: false,
+      }),
+      false,
+    );
+    releaseNeutralHint("card-a");
+    assert.equal(local.getItem(NEUTRAL_HINT_LAST_SHOWN_KEY), null);
+    assert.equal(session.getItem(NEUTRAL_HINT_SESSION_KEY), null);
+    assert.equal(isNeutralHintEligible(T0 + 500), true);
+    assert.equal(beginNeutralHint("card-b", T0 + 500), "ok");
+    assert.equal(commitNeutralHint("card-b", T0 + NEUTRAL_HINT_VISIBLE_DWELL_MS), true);
+    assert.equal(local.getItem(NEUTRAL_HINT_LAST_SHOWN_KEY), String(T0 + NEUTRAL_HINT_VISIBLE_DWELL_MS));
+    assert.equal(session.getItem(NEUTRAL_HINT_SESSION_KEY), "1");
+  });
+
   it("writes storage only when the held bubble commits", () => {
     const { local, session } = installWindow();
     assert.equal(beginNeutralHint("card-a", T0), "ok");
