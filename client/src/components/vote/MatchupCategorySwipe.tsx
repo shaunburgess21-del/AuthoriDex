@@ -16,6 +16,7 @@ import {
 import { SWIPE_EDGE_INSET_PX, type SwipeDirection } from "@/components/vote/swipeGesture";
 import { isDiscussionShellOpen } from "@/lib/discussionShell";
 import { logFunnelEvent } from "@/lib/funnelTelemetry";
+import { tipDebug } from "@/lib/tipDebug";
 import { VOTE_FEED_CUE_LABELS, type VoteFeedKind } from "@/lib/voteMixedFeed";
 import { useWelcomeTourActive } from "@/lib/welcomeTour";
 import {
@@ -30,6 +31,7 @@ import {
   stepSwipeQueueIndex,
   swipeSlotMemoryKey,
   swipeSlotStartIndex,
+  SWIPE_TIP_DWELL_MS,
   SWIPE_TIP_VISIBLE_RATIO,
   swipeTipFrameVisible,
   swipeTipPhase,
@@ -54,17 +56,19 @@ const SHARED_SWIPE_TIP = {
 let discoveryPeekClaim: string | null = null;
 let discoveryPeekDone = false;
 let nudgeShownLogged = false;
-/** A swipe already happened this page load. The hint must not appear afterwards. */
-let swipeTipBlocked = false;
 const SWIPE_TIP_BLOCK_EVENT = "voxdex-swipe-tip-block";
 
-function blockSwipeTip(): void {
-  if (swipeTipBlocked) return;
-  swipeTipBlocked = true;
-  markSwipeTrialNudgeSeen(browserStorage());
+function blockSwipeTip(source: string): void {
+  // A gesture hides an open tip. It does not latch eligibility and it does
+  // not write the seen flag. A committed swipe or a far dot does that.
+  tipDebug("gesture", { source, seen: false });
   if (typeof window !== "undefined") {
     window.dispatchEvent(new Event(SWIPE_TIP_BLOCK_EVENT));
   }
+}
+
+function persistSwipeTipSeen(reason: "dwell" | "swipe" | "far-dot"): void {
+  markSwipeTrialNudgeSeen(browserStorage(), reason);
 }
 
 function markInert(node: HTMLDivElement | null): void {
@@ -227,7 +231,6 @@ export function MatchupCategorySwipe<T extends SwipeTrialMatchup>({
         return;
       }
       justSwipedRef.current = true;
-      markSwipeTrialNudgeSeen(browserStorage());
       logFunnelEvent(
         "swipe_trial_swipe_committed",
         SURFACE,
@@ -242,7 +245,7 @@ export function MatchupCategorySwipe<T extends SwipeTrialMatchup>({
     const fromIndex = indexRef.current;
     const step = stepSwipeQueueIndex(fromIndex, source.length, "left");
     if (step.type !== "page") return;
-    blockSwipeTip();
+    persistSwipeTipSeen("swipe");
     logCommitted("left", fromIndex, step.index);
     settleOn(step.index, source);
   }, [logCommitted, settleOn]);
@@ -252,7 +255,7 @@ export function MatchupCategorySwipe<T extends SwipeTrialMatchup>({
     const fromIndex = indexRef.current;
     const step = stepSwipeQueueIndex(fromIndex, source.length, "right");
     if (step.type !== "page") return;
-    blockSwipeTip();
+    persistSwipeTipSeen("swipe");
     logCommitted("right", fromIndex, step.index);
     settleOn(step.index, source);
   }, [logCommitted, settleOn]);
@@ -270,7 +273,7 @@ export function MatchupCategorySwipe<T extends SwipeTrialMatchup>({
 
   const onHorizontalIntent = useCallback(
     (direction: SwipeDirection) => {
-      blockSwipeTip();
+      blockSwipeTip("horizontal-intent");
       if (tipOpenRef.current) dismissTipRef.current("swipe");
       logFunnelEvent(
         "swipe_trial_swipe_started",
@@ -343,7 +346,15 @@ export function MatchupCategorySwipe<T extends SwipeTrialMatchup>({
   const measureTipFrame = useCallback(
     (node: HTMLElement | null) => {
       const viewportHeight = window.innerHeight || 0;
-      const visible = node ? swipeTipFrameVisible(node.getBoundingClientRect(), viewportHeight) : false;
+      const rect = node?.getBoundingClientRect();
+      const visible = node && rect ? swipeTipFrameVisible(rect, viewportHeight) : false;
+      tipDebug("measure", {
+        visible,
+        top: rect?.top ?? null,
+        height: rect?.height ?? null,
+        viewportHeight,
+        attached: tipWatchRef.current.attached,
+      });
       const watch = planSwipeTip(
         tipWatchRef.current,
         node ? { type: "measure", visible } : { type: "detach" },
@@ -363,9 +374,11 @@ export function MatchupCategorySwipe<T extends SwipeTrialMatchup>({
       releaseTipWatch.current = null;
       frameRef.current = node;
       if (!node) {
+        tipDebug("detach", { source: "frame-ref" });
         publishTipWatch(planSwipeTip(tipWatchRef.current, { type: "detach" }));
         return;
       }
+      tipDebug("attach", { source: "frame-ref" });
       publishTipWatch(planSwipeTip(tipWatchRef.current, { type: "attach" }));
       const measure = () => measureTipFrame(frameRef.current);
       measure();
@@ -436,16 +449,27 @@ export function MatchupCategorySwipe<T extends SwipeTrialMatchup>({
       const stillWaitingToLearn = hasVsButton && !sawVsTip && performance.now() - openedAt < 2300;
       return labelVisible || stillWaitingToLearn;
     };
-    const phase = () =>
-      swipeTipPhase({
+    const phase = () => {
+      const decision = swipeTipPhase({
         offerNudge,
         paging,
         inView: tipInView,
         seen: hasSeenSwipeTrialNudge(browserStorage()),
-        swipeStarted: swipeTipBlocked,
+        swipeStarted: false,
         tourActive,
         vsTipVisible: vsTipBlocking(),
       });
+      tipDebug("eligibility", {
+        decision,
+        offerNudge,
+        paging,
+        tipInView,
+        tourActive,
+        anchorId,
+        queue: liveSignature,
+      });
+      return decision;
+    };
     if (phase() === "skip") return;
     const schedule = () => {
       window.clearTimeout(timer);
@@ -480,30 +504,14 @@ export function MatchupCategorySwipe<T extends SwipeTrialMatchup>({
 
   const dismissTip = useCallback(
     (reason: "dismissed" | "timeout" | "swipe") => {
-      if (!tipOpenRef.current || tipDismissed.current) return;
-      const node = frameRef.current;
-      const visible = node ? swipeTipFrameVisible(node.getBoundingClientRect(), window.innerHeight || 0) : false;
-      const measured = planSwipeTip(
-        tipWatchRef.current,
-        node ? { type: "measure", visible } : { type: "detach" },
-      );
-      const decided =
-        reason === "swipe"
-          ? planSwipeTip(measured, { type: "user-page" })
-          : planSwipeTip(measured, { type: "timeout" });
-      publishTipWatch(decided);
-      if (!decided.markSeen) {
-        tipOpenRef.current = false;
-        setTipOpen(false);
-        return;
-      }
-      tipDismissed.current = true;
+      if (!tipOpenRef.current) return;
+      tipDebug("close-without-seen", { reason });
+      planSwipeTip(tipWatchRef.current, reason === "swipe" ? { type: "defer", gate: "swipe" } : { type: "timeout" });
       tipOpenRef.current = false;
-      markSwipeTrialNudgeSeen(browserStorage());
       setTipOpen(false);
-      logFunnelEvent("swipe_trial_nudge_dismissed", SURFACE, sourceMeta({ reason }));
+      logFunnelEvent("swipe_trial_nudge_dismissed", SURFACE, sourceMeta({ reason, seen: false }));
     },
-    [publishTipWatch, sourceMeta],
+    [sourceMeta],
   );
   dismissTipRef.current = dismissTip;
   tipOpenRef.current = tipOpen;
@@ -517,8 +525,22 @@ export function MatchupCategorySwipe<T extends SwipeTrialMatchup>({
     }
     if (!nudgeShownLogged) {
       nudgeShownLogged = true;
+      tipDebug("rendered", { anchorId });
+      planSwipeTip(tipWatchRef.current, { type: "render" });
       logFunnelEvent("swipe_trial_nudge_shown", SURFACE, sourceMeta());
     }
+    const dwell = window.setTimeout(() => {
+      const node = frameRef.current;
+      const rendered = Boolean(node?.querySelector("[data-swipe-trial-nudge]"));
+      const visible = node ? swipeTipFrameVisible(node.getBoundingClientRect(), window.innerHeight || 0) : false;
+      const decided = planSwipeTip(
+        { ...tipWatchRef.current, attached: Boolean(node), visible, rendered },
+        { type: "dwell" },
+      );
+      publishTipWatch(decided);
+      tipDebug("dwell", { rendered, visible, markSeen: decided.markSeen });
+      if (decided.markSeen) persistSwipeTipSeen("dwell");
+    }, SWIPE_TIP_DWELL_MS);
     const timer = window.setTimeout(() => dismissTip("timeout"), NUDGE_DISMISS_MS);
     const onPointerDown = (event: PointerEvent) => {
       const tip = frameRef.current?.querySelector("[data-swipe-trial-nudge]");
@@ -530,6 +552,7 @@ export function MatchupCategorySwipe<T extends SwipeTrialMatchup>({
     };
     window.addEventListener("pointerdown", onPointerDown, { capture: true });
     return () => {
+      window.clearTimeout(dwell);
       window.clearTimeout(timer);
       window.removeEventListener("pointerdown", onPointerDown, true);
     };
@@ -543,7 +566,7 @@ export function MatchupCategorySwipe<T extends SwipeTrialMatchup>({
       return;
     }
   justSwipedRef.current = false;
-  blockSwipeTip();
+  persistSwipeTipSeen("far-dot");
   settleOn(slideIndex, queue);
 };
 

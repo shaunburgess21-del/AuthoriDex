@@ -15,6 +15,8 @@
  * nothing requires it.
  */
 
+import { tipDebug } from "@/lib/tipDebug";
+
 export const SWIPE_TRIAL_STORAGE_KEY = "voxdex_swipe_trial";
 export const SWIPE_TRIAL_QUERY_PARAM = "swipeTrial";
 export const SWIPE_TRIAL_NUDGE_SEEN_KEY = "voxdex_swipe_trial_nudge_seen";
@@ -147,16 +149,24 @@ export function swipeTipTargetVisible(input: SwipeTipVisibility): boolean {
   return input.top >= 0 && input.top < input.viewportHeight && input.bottom > input.top;
 }
 
+/** How long the rendered tip must stay on screen before the seen flag is written. */
+export const SWIPE_TIP_DWELL_MS = 1500;
+
+export type SwipeTipSeenReason = "dwell" | "swipe" | "far-dot" | "dismissed" | "timeout";
+
 /**
- * A swipe or a dot tap is seen immediately. The timeout only counts once
- * the card (and the tip on it) is in the viewport.
+ * The seen flag is written only after the rendered tip has been on screen,
+ * or when the user swipes or taps a far dot. A timeout, an outside tap,
+ * the tour, and the interrupt arbiter do not write it.
  */
 export function shouldPersistSwipeTipSeen(
-  reason: "dismissed" | "timeout" | "swipe",
+  reason: SwipeTipSeenReason,
   cardVisible: boolean,
+  rendered = false,
 ): boolean {
-  if (reason === "swipe") return true;
-  return cardVisible;
+  if (reason === "swipe" || reason === "far-dot") return true;
+  if (reason === "dwell") return cardVisible && rendered;
+  return false;
 }
 
 /**
@@ -167,6 +177,8 @@ export function shouldPersistSwipeTipSeen(
 export interface SwipeTipWatch {
   attached: boolean;
   visible: boolean;
+  /** The tip node has been rendered, not merely decided. */
+  rendered: boolean;
   seen: boolean;
 }
 
@@ -178,7 +190,7 @@ export interface SwipeTipPlan extends SwipeTipWatch {
 }
 
 export function initialSwipeTipWatch(seen = false): SwipeTipWatch {
-  return { attached: false, visible: false, seen };
+  return { attached: false, visible: false, rendered: false, seen };
 }
 
 export function planSwipeTip(
@@ -187,6 +199,10 @@ export function planSwipeTip(
     | { type: "attach" }
     | { type: "detach" }
     | { type: "measure"; visible: boolean }
+    | { type: "render" }
+    | { type: "unrender" }
+    | { type: "dwell" }
+    | { type: "defer"; gate: string }
     | { type: "timeout" }
     | { type: "user-page" },
 ): SwipeTipPlan {
@@ -195,15 +211,23 @@ export function planSwipeTip(
     case "attach":
       return { ...idle, attached: true };
     case "detach":
-      return { ...idle, attached: false, visible: false };
+      return { ...idle, attached: false, visible: false, rendered: false };
     case "measure": {
       if (!watch.attached) return idle;
       const visible = event.visible;
       return { ...idle, visible, show: visible && !watch.seen };
     }
-    case "timeout": {
-      const markSeen = shouldPersistSwipeTipSeen("timeout", watch.attached && watch.visible) && !watch.seen;
-      return { ...idle, seen: watch.seen || markSeen, markSeen, show: false };
+    case "render":
+      return { ...idle, rendered: true, show: watch.attached && watch.visible && !watch.seen };
+    case "unrender":
+      return { ...idle, rendered: false, show: false };
+    case "defer":
+      return idle;
+    case "timeout":
+      return { ...idle, show: false };
+    case "dwell": {
+      const markSeen = shouldPersistSwipeTipSeen("dwell", watch.attached && watch.visible, watch.rendered);
+      return { ...idle, seen: watch.seen || markSeen, markSeen: markSeen && !watch.seen, show: false };
     }
     case "user-page":
       return { ...idle, seen: true, markSeen: !watch.seen, show: false };
@@ -212,16 +236,32 @@ export function planSwipeTip(
   }
 }
 
+export type SwipeTipGate = "tour" | "arbiter" | "vs-tip" | "fonts" | "checklist" | null;
+
 /**
- * The once-only swipe hint. It is not touch-only: mouse and pointer use the
- * same decision. A visible VS tip waits; it does not cancel the hint.
- * The welcome tour, a stored seen flag, or a swipe that already happened skips it.
- * `inView` is the strict on-screen check: below the fold waits, it does not mark the tip seen.
+ * A blocking gate defers the tip. It does not skip it and it does not mark it seen.
+ * Only a stored seen flag ends eligibility.
+ */
+export function swipeTipAfterGate(input: {
+  gate: SwipeTipGate;
+  visible: boolean;
+  seen: boolean;
+  offerNudge: boolean;
+  paging: boolean;
+}): "show" | "wait" | "skip" {
+  if (input.seen) return "skip";
+  if (!input.offerNudge || !input.paging || !input.visible || input.gate) return "wait";
+  return "show";
+}
+
+/**
+ * The once-only swipe hint. Only a stored seen flag skips it.
+ * The tour, a not-yet-ready feed, a swipe that has not committed, the VS
+ * label, and being off screen all wait. None of them mark the tip seen.
  */
 export function swipeTipPhase(input: SwipeTipInput): "show" | "wait" | "skip" {
-  if (input.tourActive || !input.offerNudge || !input.paging || input.seen || input.swipeStarted) {
-    return "skip";
-  }
+  if (input.seen) return "skip";
+  if (input.tourActive || !input.offerNudge || !input.paging || input.swipeStarted) return "wait";
   if (!input.inView || input.vsTipVisible) return "wait";
   return "show";
 }
@@ -234,7 +274,11 @@ export function hasSeenSwipeTrialNudge(storage: SwipeTrialStorage | null | undef
   }
 }
 
-export function markSwipeTrialNudgeSeen(storage: SwipeTrialStorage | null | undefined): void {
+export function markSwipeTrialNudgeSeen(
+  storage: SwipeTrialStorage | null | undefined,
+  reason: SwipeTipSeenReason | "unspecified" = "unspecified",
+): void {
+  tipDebug("seen-write", { reason, key: SWIPE_TRIAL_NUDGE_SEEN_KEY });
   try {
     storage?.setItem(SWIPE_TRIAL_NUDGE_SEEN_KEY, "1");
   } catch {
