@@ -26,7 +26,7 @@ interface ProfileTabsProps {
    * Profile pages stay on this.
    * `ink` — Predict's World / Weekly switch. Same layout, metrics, underline,
    * icon tint, badge, and idle styling as `default`. The selected cell is
-   * near-black: #18181b in light (white label) and #272c34 in dark.
+   * near-black: #18181b in light (white label) and #090B11 in dark.
    */
   variant?: "default" | "ink";
 }
@@ -58,10 +58,10 @@ export function ProfileTabs({ activeTab, onTabChange, noBottomMargin, tabs, vari
                 whitespace-nowrap px-2 sm:px-5 py-[13px] rounded-md text-[15px] font-medium transition-all
                 ${isActive
                   ? ink
-                    // Light #18181b (zinc-900). Dark #272c34 is the theme's muted
-                    // charcoal: one step lighter than the track, the same separation
-                    // the pre-#135 cell had (that cell was the page colour, #0b0e14).
-                    ? "bg-[#18181b] text-white shadow-sm dark:bg-[#272c34] dark:text-foreground"
+                    // Light #18181b (zinc-900). Dark #090B11 sits under the track
+                    // (~#191d24, muted/50 over the page) so the selected cell reads
+                    // as ink set into the rail.
+                    ? "bg-[#18181b] text-white shadow-sm dark:bg-[#090B11] dark:text-foreground"
                     : "bg-background shadow-sm text-foreground"
                   : "text-muted-foreground hover:text-foreground"
                 }
