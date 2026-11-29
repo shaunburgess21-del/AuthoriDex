@@ -118,6 +118,30 @@ export const SWIPE_EDGE_INSET_PX = 24;
 /** Finger travel before a touch stops being a tap. Matches Quick Vote. */
 export const SWIPE_TAP_SLOP_PX = 8;
 
+/**
+ * Distance before the in-slot pager claims an axis. A practice tap that
+ * moves farther than this is a drag, not a vote.
+ */
+export const PAGING_LOCK_PX = 12;
+
+/**
+ * True when the pointer stayed inside a tap. Reaching the pager's axis-lock
+ * distance is a drag, matching `claimPointerAxis`.
+ */
+export function pointerStayedWithinSlop(
+  startX: number,
+  startY: number,
+  endX: number,
+  endY: number,
+  slop = PAGING_LOCK_PX,
+): boolean {
+  if (![startX, startY, endX, endY].every((value) => Number.isFinite(value))) return false;
+  const limit = Number.isFinite(slop) && slop >= 0 ? slop : PAGING_LOCK_PX;
+  const dx = endX - startX;
+  const dy = endY - startY;
+  return dx * dx + dy * dy < limit * limit;
+}
+
 /** How long after a swipe a vote control ignores the synthetic click. */
 export const SWIPE_CLICK_SUPPRESS_MS = 350;
 
@@ -263,7 +287,7 @@ export type PointerAxisClaim = "pending" | "vertical" | "horizontal";
 export function claimPointerAxis(
   dx: number,
   dy: number,
-  lockPx = 12,
+  lockPx = PAGING_LOCK_PX,
 ): PointerAxisClaim {
   const absX = Math.abs(dx);
   const absY = Math.abs(dy);

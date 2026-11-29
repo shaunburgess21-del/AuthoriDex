@@ -17,9 +17,11 @@ import {
   readSwipeTrialOverride,
   reconcileSwipeQueueIndex,
   rememberSwipeSlot,
+  shouldPersistSwipeTipSeen,
   stepSwipeQueueIndex,
   swipeSlotStartIndex,
   swipeTipPhase,
+  swipeTipTargetVisible,
   syncSwipeSlotMemoryFilter,
   type CategoryIdResolver,
   type SwipeTrialMatchup,
@@ -416,6 +418,66 @@ test("each paged card is keyed by its own id so the neighbour is not the previou
   assert.match(navigator, /prefersReducedMotion\(\)/);
   assert.match(navigator, /x\.set\(0\)/);
   assert.match(vote, /allowFinePointer=\{!swipeTrialNative\}/);
+});
+
+test("the swipe tip stays unseen while its card is below the fold", () => {
+  const onScreen = {
+    top: 80,
+    bottom: 480,
+    height: 400,
+    viewportHeight: 800,
+    intersectionRatio: 1,
+  };
+  assert.equal(swipeTipTargetVisible(onScreen), true);
+  assert.equal(
+    swipeTipTargetVisible({ ...onScreen, top: 900, bottom: 1300, intersectionRatio: 0 }),
+    false,
+  );
+  assert.equal(
+    swipeTipTargetVisible({
+      top: 760,
+      bottom: 1160,
+      height: 400,
+      viewportHeight: 800,
+      intersectionRatio: 0.1,
+    }),
+    false,
+  );
+  assert.equal(
+    swipeTipTargetVisible({
+      top: -80,
+      bottom: 320,
+      height: 400,
+      viewportHeight: 800,
+      intersectionRatio: 0.8,
+    }),
+    false,
+  );
+  assert.equal(swipeTipTargetVisible({ ...onScreen, intersectionRatio: 0.6 }), true);
+  assert.equal(swipeTipTargetVisible({ ...onScreen, intersectionRatio: 0.59 }), false);
+  assert.equal(shouldPersistSwipeTipSeen("timeout", false), false);
+  assert.equal(shouldPersistSwipeTipSeen("dismissed", false), false);
+  assert.equal(shouldPersistSwipeTipSeen("timeout", true), true);
+  assert.equal(shouldPersistSwipeTipSeen("swipe", false), true);
+
+  const ready = {
+    offerNudge: true,
+    paging: true,
+    inView: false,
+    seen: false,
+    swipeStarted: false,
+    tourActive: false,
+    vsTipVisible: false,
+  };
+  assert.equal(swipeTipPhase(ready), "wait");
+  assert.equal(swipeTipPhase({ ...ready, inView: true }), "show");
+
+  const pager = readFileSync(new URL("../client/src/components/vote/MatchupCategorySwipe.tsx", import.meta.url), "utf8");
+  assert.match(pager, /swipeTipTargetVisible/);
+  assert.match(pager, /SWIPE_TIP_VISIBLE_RATIO/);
+  assert.match(pager, /inView: tipInView/);
+  assert.match(pager, /markSwipeTrialNudgeSeen\(browserStorage\(\)\)/);
+  assert.match(pager, /blockSwipeTip\(\)/);
 });
 
 test("the swipe hint shows once for mouse or touch, waits out the VS tip, and stays off after a swipe or the tour", () => {

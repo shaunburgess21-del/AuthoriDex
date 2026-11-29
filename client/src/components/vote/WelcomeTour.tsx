@@ -6,6 +6,7 @@ import { browserLocalStorage } from "@/lib/returningUserStrip";
 import { logFunnelEvent } from "@/lib/funnelTelemetry";
 import { isNativeApp } from "@/lib/nativeOAuth";
 import { isNativeSurface } from "@/lib/nativeCopy";
+import { pointerStayedWithinSlop } from "@/components/vote/swipeGesture";
 import { VOTE_FEED_REVEAL_FIRST_MATCHUP, VOTE_STICKY_BAND_REVEAL } from "@/lib/voteMixedFeed";
 import { cn } from "@/lib/utils";
 import {
@@ -803,7 +804,11 @@ function TourOverlay({
   const onMeasureRef = useRef(onMeasureHeight);
   onMeasureRef.current = onMeasureHeight;
   const practiceAt = useRef(0);
+  const practicePress = useRef<{ x: number; y: number; drag: boolean } | null>(null);
   const acceptPractice = (side: "a" | "b") => {
+    // A drag past the pager's axis lock is not the practice tap. The click
+    // that follows pointerup is the same press, so a drag stays a drag.
+    if (practicePress.current?.drag) return;
     const now = performance.now();
     // pointerup and the click that follows it are one tap. A press that
     // started on the screen blocker (before these buttons mounted) still
@@ -811,6 +816,16 @@ function TourOverlay({
     if (now - practiceAt.current < 80) return;
     practiceAt.current = now;
     onPractice(side);
+  };
+  const notePracticeDown = (event: { clientX: number; clientY: number }) => {
+    practicePress.current = { x: event.clientX, y: event.clientY, drag: false };
+  };
+  const notePracticeUp = (event: { clientX: number; clientY: number }) => {
+    const press = practicePress.current;
+    if (!press) return;
+    if (!pointerStayedWithinSlop(press.x, press.y, event.clientX, event.clientY)) {
+      press.drag = true;
+    }
   };
 
   useLayoutEffect(() => {
@@ -835,11 +850,13 @@ function TourOverlay({
       data-testid="welcome-tour"
       data-welcome-tour-overlay=""
       data-native={native ? "true" : "false"}
+      onPointerDownCapture={notePracticeDown}
+      onPointerUpCapture={notePracticeUp}
     >
       <div
         className="absolute inset-0 z-0"
         onPointerUp={(event) => {
-          if (!practice || !rect) return;
+          if (!practice || !rect || practicePress.current?.drag) return;
           const x = event.clientX;
           const y = event.clientY;
           if (x < rect.left || y < rect.top || x > rect.left + rect.width || y > rect.top + rect.height) return;

@@ -10,6 +10,7 @@ import {
 } from "react";
 import { animate, motion, useDragControls, useMotionValue, type PanInfo } from "framer-motion";
 import {
+  PAGING_LOCK_PX,
   SWIPE_COMMIT_OFFSET_PX,
   SWIPE_COMMIT_VELOCITY_PX_PER_S,
   armSwipeClickSuppress,
@@ -243,9 +244,6 @@ function DetailSwipeSurface({
     </motion.div>
   );
 }
-
-/** How far the finger must travel on one axis before the pager claims it. */
-const PAGING_LOCK_PX = 12;
 
 interface PagingTrack {
   pointerId: number;

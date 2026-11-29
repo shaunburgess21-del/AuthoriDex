@@ -329,6 +329,13 @@ describe("practice vote data", () => {
     assert.match(practiceRevealCopy({ a: 62, b: 38 }), /62% and 38%/);
   });
 
+  it("does not count a drag on the spotlight card as the practice tap", () => {
+    assert.match(tourUi, /pointerStayedWithinSlop/);
+    assert.match(tourUi, /onPointerDownCapture=\{notePracticeDown\}/);
+    assert.match(tourUi, /onPointerUpCapture=\{notePracticeUp\}/);
+    assert.match(tourUi, /if \(practicePress\.current\?\.drag\) return/);
+  });
+
   it("never calls a vote API from the practice tap", () => {
     assert.match(tourUi, /logFunnelEvent\("tour_practice_vote", "vote"/);
     assert.match(tourUi, /readPracticeSplit\(/);
