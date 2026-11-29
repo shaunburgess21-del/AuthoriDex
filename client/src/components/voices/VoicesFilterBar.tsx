@@ -38,7 +38,7 @@ const MODES: Array<{ id: VoicesFeedMode; label: string }> = [
 /** Same paint for For You / Latest / Top and the Favourites toggle. */
 function modeTabClass(active: boolean): string {
   return cn(
-    "inline-flex h-8 shrink-0 items-center gap-1 whitespace-nowrap border px-1 text-xs font-medium transition-colors min-[360px]:px-1.5 min-[400px]:px-2 sm:px-3",
+    "inline-flex h-8 shrink-0 items-center whitespace-nowrap border px-1 text-xs font-medium transition-colors min-[360px]:px-1.5 min-[400px]:px-2 sm:px-3",
     CATEGORY_CHIP_RADIUS,
     active
       ? "border-amber-500/50 bg-amber-500/15 text-amber-700 dark:text-amber-300"
@@ -574,7 +574,6 @@ export function VoicesFilterBar({
               data-testid="voices-favourites-chip"
               className={modeTabClass(favouritesActive)}
             >
-              <Star className={cn("h-3 w-3 shrink-0", favouritesActive && "fill-current")} />
               Favorites
             </button>
           )}
