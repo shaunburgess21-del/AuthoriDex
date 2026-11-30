@@ -1,4 +1,5 @@
 import { useSyncExternalStore } from "react";
+import { isCardTypeTourActive } from "@/lib/cardTypeTour";
 import { suppressSwipeTipSeenAfterTour } from "@/lib/swipeTrial";
 import { VOTE_FEED_RELEASE_MATCHUP } from "@/lib/voteMixedFeed";
 
@@ -1313,6 +1314,9 @@ export function subscribeTourRequest(listener: () => void): () => void {
  * attach the practice handler first. A later /vote mount reads session storage.
  */
 export function requestWelcomeTour(source: TourSource): void {
+  // An open card tour keeps the screen. Queuing this tour used to paint
+  // the main walkthrough over it a moment later.
+  if (isCardTypeTourActive()) return;
   queuedSource = source;
   const session = browserSession();
   if (session) writeTourPending(session, source);

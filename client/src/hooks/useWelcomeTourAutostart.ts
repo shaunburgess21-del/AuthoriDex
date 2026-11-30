@@ -1,4 +1,5 @@
 import { useEffect, useLayoutEffect, useMemo, useRef } from "react";
+import { isCardTypeTourActive, subscribeCardTypeTourActive } from "@/lib/cardTypeTour";
 import { useQuery } from "@tanstack/react-query";
 import { useAuth } from "@/contexts/AuthContext";
 import { ANON_BUDGET_QUERY_KEY } from "@/hooks/useAnonBudget";
@@ -176,6 +177,13 @@ export function useWelcomeTourAutostart(): void {
     const path = window.location.pathname;
     if (path !== "/" && path !== "/vote") return;
     if (isWelcomeTourActive()) return;
+    if (isCardTypeTourActive()) {
+      if (loggedReason.current !== "interrupted") {
+        loggedReason.current = "interrupted";
+        logFunnelEvent("tour_autostart_suppressed", "vote", { reason: "interrupted" });
+      }
+      return;
+    }
     try {
       if (readTourPending(window.sessionStorage)) return;
     } catch {
@@ -229,6 +237,9 @@ export function useWelcomeTourAutostart(): void {
       if (tourBlockedByOtherPrompt(readPromptBlock())) cancel("dialog");
     };
     const unsubscribeVote = subscribeDailyVoteGoal(() => cancel("vote"));
+    const unsubscribeCardTour = subscribeCardTypeTourActive(() => {
+      if (isCardTypeTourActive()) cancel("dialog");
+    });
     window.addEventListener("pointerdown", onPointer, true);
     window.addEventListener("keydown", onKey);
     window.addEventListener("pagehide", onLeave);
@@ -244,6 +255,10 @@ export function useWelcomeTourAutostart(): void {
 
     const open = () => {
       if (stop || machine.status !== "pending") return;
+      if (isCardTypeTourActive()) {
+        cancel("dialog");
+        return;
+      }
       const store = browserLocalStorage();
       if (store && readTourSeen(store)) {
         suppress("seen");
@@ -310,6 +325,7 @@ export function useWelcomeTourAutostart(): void {
       window.removeEventListener("pagehide", onLeave);
       observer?.disconnect();
       unsubscribeVote();
+      unsubscribeCardTour();
       if (!opened && !suppressed && window.location.pathname !== path) {
         logFunnelEvent("tour_autostart_suppressed", "vote", { reason: "interrupted" });
       }

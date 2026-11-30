@@ -12,10 +12,12 @@ import {
   cardTypeTourPlan,
   pickTourCardIndex,
   cardTypeTourSteps,
+  isCardTypeTourActive,
   placeAnchoredPanel,
   placeBubbleClearOfPanel,
   requestCardTypeTour,
   resetCardTypeTourBus,
+  setCardTypeTourActive,
   subscribeCardTypeTour,
   takeCardTypeTourRequest,
   type CardTypeTourKind,
@@ -26,7 +28,13 @@ import {
   showMeHow,
   tourForShowMeHow,
 } from "../client/src/lib/showMeHow";
-import { resetWelcomeTourBus, subscribeTourRequest, takeTourRequest } from "../client/src/lib/welcomeTour";
+import {
+  isWelcomeTourActive,
+  requestWelcomeTour,
+  resetWelcomeTourBus,
+  subscribeTourRequest,
+  takeTourRequest,
+} from "../client/src/lib/welcomeTour";
 import { TOUR_CLICK_SHIELD_EVENTS, TOUR_CLICK_SHIELD_MS, armTourClickShieldOn } from "../client/src/lib/tourClickShield";
 import { VOTE_FEED_CUE_LABELS } from "../client/src/lib/voteMixedFeed";
 
@@ -398,6 +406,45 @@ describe("tour click shield", () => {
 });
 
 describe("card type tour request bus", () => {
+  it("does not let the main tour replace an open card tour", () => {
+    resetCardTypeTourBus();
+    resetWelcomeTourBus();
+    const started: string[] = [];
+    const stop = subscribeTourRequest(() => {
+      const source = takeTourRequest();
+      if (source) started.push(source);
+    });
+    try {
+      requestCardTypeTour("opinion");
+      assert.equal(isCardTypeTourActive(), true);
+      requestWelcomeTour("auto");
+      requestWelcomeTour("footer");
+      assert.deepEqual(started, []);
+      assert.equal(isWelcomeTourActive(), false);
+      setCardTypeTourActive(false);
+      requestWelcomeTour("footer");
+      assert.deepEqual(started, ["footer"]);
+    } finally {
+      stop();
+      resetCardTypeTourBus();
+      resetWelcomeTourBus();
+    }
+
+    assert.equal(tourUi.includes("if (welcomeActive) setRun(null)"), false);
+    assert.match(tourUi, /setCardTypeTourActive\(true\)/);
+    assert.match(tourUi, /setCardTypeTourActive\(false\)/);
+    const auto = readFileSync(new URL("../client/src/hooks/useWelcomeTourAutostart.ts", import.meta.url), "utf8");
+    const welcome = readFileSync(new URL("../client/src/lib/welcomeTour.ts", import.meta.url), "utf8");
+    assert.match(auto, /isCardTypeTourActive\(\)/);
+    assert.match(auto, /subscribeCardTypeTourActive/);
+    assert.match(welcome, /if \(isCardTypeTourActive\(\)\) return/);
+    const publish = votePage.slice(
+      votePage.indexOf("publishVoteTourSection(activeSection)"),
+      votePage.indexOf("publishVoteTourSection(activeSection)") + 80,
+    );
+    assert.equal(publish.includes('publishVoteTourSection("All")'), false);
+  });
+
   it("delivers one opt-in request and does not keep it", () => {
     resetCardTypeTourBus();
     const seen: CardTypeTourKind[] = [];

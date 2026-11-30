@@ -371,11 +371,36 @@ export function placeAnchoredPanel(args: {
 }
 
 let pending: CardTypeTourKind | null = null;
+let cardTourActive = false;
 const listeners = new Set<() => void>();
+const activeListeners = new Set<() => void>();
 
-/** Opt-in only. Callers decide; nothing here watches first-run state. */
+/** True from the moment a card tour is requested until it closes. */
+export function isCardTypeTourActive(): boolean {
+  return cardTourActive;
+}
+
+export function setCardTypeTourActive(next: boolean): void {
+  if (cardTourActive === next) return;
+  cardTourActive = next;
+  for (const listener of activeListeners) listener();
+}
+
+export function subscribeCardTypeTourActive(listener: () => void): () => void {
+  activeListeners.add(listener);
+  return () => {
+    activeListeners.delete(listener);
+  };
+}
+
+/**
+ * Opt-in only. Callers decide; nothing here watches first-run state.
+ * The active flag is set before listeners run so a main-tour request in
+ * the same turn cannot replace this tour.
+ */
 export function requestCardTypeTour(kind: CardTypeTourKind): void {
   pending = kind;
+  setCardTypeTourActive(true);
   for (const listener of listeners) listener();
 }
 
@@ -394,5 +419,7 @@ export function subscribeCardTypeTour(listener: () => void): () => void {
 
 export function resetCardTypeTourBus(): void {
   pending = null;
+  cardTourActive = false;
   listeners.clear();
+  activeListeners.clear();
 }

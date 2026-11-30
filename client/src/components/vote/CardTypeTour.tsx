@@ -14,6 +14,7 @@ import {
   pickTourCardIndex,
   placeAnchoredPanel,
   placeBubbleClearOfPanel,
+  setCardTypeTourActive,
   subscribeCardTypeTour,
   takeCardTypeTourRequest,
   type CardTourRole,
@@ -27,7 +28,6 @@ import {
   lockDocumentScroll,
   placeBubble,
   readSafeAreaInsets,
-  useWelcomeTourActive,
   waitForSettledNode,
   type RectBox,
 } from "@/lib/welcomeTour";
@@ -213,7 +213,6 @@ interface RunningCardTour {
 
 export function CardTypeTourHost() {
   const reduce = usePrefersReducedMotion();
-  const welcomeActive = useWelcomeTourActive();
   const [run, setRun] = useState<RunningCardTour | null>(null);
   const [spot, setSpot] = useState<{ id: string; box: RectBox | null } | null>(null);
   const [bubbleHeight, setBubbleHeight] = useState(BUBBLE_HEIGHT_ESTIMATE);
@@ -223,9 +222,13 @@ export function CardTypeTourHost() {
   const pinRef = useRef<HTMLElement | null>(null);
 
   useEffect(() => {
-    return subscribeCardTypeTour(() => {
+    const start = () => {
       const kind = takeCardTypeTourRequest();
-      if (!kind || isWelcomeTourActive()) return;
+      if (!kind) return;
+      if (isWelcomeTourActive()) {
+        setCardTypeTourActive(false);
+        return;
+      }
       const section = document.getElementById(CARD_TYPE_TOUR_SECTION_ID[kind]);
       const card = section ? pinTourCard(section) : null;
       pinRef.current = card;
@@ -233,20 +236,24 @@ export function CardTypeTourHost() {
       const available = CARD_TOUR_ROLES.filter(
         (role) => root != null && findTourTarget(root, role) != null,
       );
+      setCardTypeTourActive(true);
       setRun({ kind, steps: cardTypeTourPlan(kind, available), index: 0 });
-    });
+    };
+    const unsubscribe = subscribeCardTypeTour(start);
+    start();
+    return () => {
+      unsubscribe();
+      setCardTypeTourActive(false);
+    };
   }, []);
 
   useEffect(() => {
     return () => {
       pinRef.current = null;
+      setCardTypeTourActive(false);
       if (typeof document !== "undefined") clearTourCardPin(document);
     };
   }, []);
-
-  useEffect(() => {
-    if (welcomeActive) setRun(null);
-  }, [welcomeActive]);
 
   const open = run != null;
   useEffect(() => {
@@ -428,6 +435,7 @@ export function CardTypeTourHost() {
   const close = () => {
     swallowTrailingPointer();
     pinRef.current = null;
+    setCardTypeTourActive(false);
     if (typeof document !== "undefined") clearTourCardPin(document);
     setRun(null);
   };
