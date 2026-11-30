@@ -52,7 +52,6 @@ import {
 import { cn } from "@/lib/utils";
 import {
   MATCHUP_UNPICKED_CLASS,
-  MatchupPickBadge,
   matchupPickedFrameClass,
   matchupPickedNameBarClass,
 } from "@/components/matchups/matchupVoteChrome";
@@ -513,7 +512,6 @@ export default function MatchupDetailPage() {
                 ) : (
                   <div className={`absolute inset-0 bg-gradient-to-br ${votedA ? 'from-blue-600/30 via-slate-800 to-slate-900' : 'from-slate-700 via-slate-800 to-slate-900'}`} />
                 )}
-                {votedA ? <MatchupPickBadge side="a" testId="badge-matchup-pick-a" /> : null}
                 {votedA && (
                   <div className="absolute top-2 right-2">
                     <Badge variant="outline" className="text-[10px] border-blue-500/60 dark:border-blue-500/50 text-blue-600 dark:text-blue-400 bg-black/50 backdrop-blur-sm py-0">
@@ -588,7 +586,6 @@ export default function MatchupDetailPage() {
                 ) : (
                   <div className={`absolute inset-0 bg-gradient-to-br ${votedB ? 'from-amber-700/30 via-slate-800 to-slate-900' : 'from-slate-700 via-slate-800 to-slate-900'}`} />
                 )}
-                {votedB ? <MatchupPickBadge side="b" testId="badge-matchup-pick-b" /> : null}
                 {votedB && (
                   <div className="absolute top-2 right-10">
                     <Badge variant="outline" className="text-[10px] border-amber-500/60 dark:border-amber-500/50 text-amber-600 dark:text-amber-400 bg-black/50 backdrop-blur-sm py-0">

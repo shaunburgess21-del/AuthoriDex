@@ -42,14 +42,11 @@ describe("matchup picked-side chrome", () => {
     assert.match(matchupPickedNameBarClass("b"), /dark:bg-amber-950\/75/);
   });
 
-  it("keeps the check badge absolutely positioned and hidden from assistive tech", () => {
-    assert.match(chrome, /aria-hidden="true"/);
-    assert.match(chrome, /absolute top-2/);
-    assert.match(chrome, /bg-foreground text-background/);
-    assert.match(chrome, /shadow-foreground\/45/);
-    assert.match(chrome, /side === "a" \? "left-2" : "right-2"/);
-    assert.equal(/bg-(?:blue|amber)-600/.test(chrome), false);
-    assert.match(chrome, /<Check /);
+  it("does not paint a check badge on the picked photo", () => {
+    assert.equal(chrome.includes("MatchupPickBadge"), false);
+    assert.equal(chrome.includes("<Check"), false);
+    assert.equal(chrome.includes("lucide-react"), false);
+    assert.equal(/rounded-full bg-foreground/.test(chrome), false);
   });
 });
 
@@ -64,8 +61,7 @@ describe("matchup cards use the shared voted chrome", () => {
       assert.match(source, /matchupPickedNameBarClass\("a"\)/);
       assert.match(source, /matchupPickedNameBarClass\("b"\)/);
       assert.match(source, /MATCHUP_UNPICKED_CLASS/);
-      assert.match(source, /<MatchupPickBadge side="a"/);
-      assert.match(source, /<MatchupPickBadge side="b"/);
+      assert.equal(source.includes("MatchupPickBadge"), false);
       assert.match(source, /motion-reduce:transition-none/);
       assert.match(source, /aria-pressed=\{votedA\}/);
       assert.match(source, /aria-pressed=\{votedB\}/);

@@ -28,7 +28,6 @@ import { choiceCrowdLine } from "@/lib/crowdLine";
 import { cn } from "@/lib/utils";
 import {
   MATCHUP_UNPICKED_CLASS,
-  MatchupPickBadge,
   matchupPickedFrameClass,
   matchupPickedNameBarClass,
 } from "@/components/matchups/matchupVoteChrome";
@@ -300,9 +299,6 @@ export function VersusCard({
                     className={`absolute inset-0 bg-gradient-to-br ${hasVoted && votedA ? "from-blue-100 via-blue-50 to-card dark:from-blue-600/30 dark:via-slate-800 dark:to-slate-900" : "from-muted via-muted/80 to-card dark:from-slate-700 dark:via-slate-800 dark:to-slate-900"}`}
                   />
                 )}
-                {votedA ? (
-                  <MatchupPickBadge side="a" testId={`badge-matchup-pick-a-${matchup.id}`} />
-                ) : null}
               </div>
               <div className={cn(
                 "border-t px-2 py-2 text-center",
@@ -353,9 +349,6 @@ export function VersusCard({
                     className={`absolute inset-0 bg-gradient-to-br ${hasVoted && votedB ? "from-amber-100 via-amber-50 to-card dark:from-amber-700/30 dark:via-slate-800 dark:to-slate-900" : "from-muted via-muted/80 to-card dark:from-slate-700 dark:via-slate-800 dark:to-slate-900"}`}
                   />
                 )}
-                {votedB ? (
-                  <MatchupPickBadge side="b" testId={`badge-matchup-pick-b-${matchup.id}`} />
-                ) : null}
               </div>
               <div className={cn(
                 "border-t px-2 py-2 text-center",
