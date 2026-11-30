@@ -54,12 +54,33 @@ function parseOpinionPollCardError(err: unknown): { message: string; retryAfter?
 /** Voted cards keep four options; the crowd line and picked pill sit underneath. */
 const OPINION_POLL_VOTED_PREVIEW_COUNT = 4;
 /**
- * Unvoted cards show two extra options so the crowd line and picked pill
- * can take their place without resizing the card. Six rows finish 9px under
- * a voted card in the mobile feed; five finish 61px under. Fewer options
- * than this are all shown.
+ * Unvoted row count. The mobile Opinion Polls swiper uses "View all N
+ * options", where five rows leave the voted card a little taller and the
+ * slide stretch closes the rest. Six rows stay on desktop (the 1280 grid)
+ * and on the mixed-feed "+N more" card.
  */
-const OPINION_POLL_UNVOTED_PREVIEW_COUNT = 6;
+const OPINION_POLL_UNVOTED_PREVIEW_DESKTOP = 6;
+const OPINION_POLL_UNVOTED_PREVIEW_MOBILE_SECTION = 5;
+const DESKTOP_PREVIEW_QUERY = "(min-width: 768px)";
+
+function useDesktopPreview(): boolean {
+  const [desktop, setDesktop] = useState(() =>
+    typeof window !== "undefined" && window.matchMedia(DESKTOP_PREVIEW_QUERY).matches,
+  );
+  useEffect(() => {
+    const media = window.matchMedia(DESKTOP_PREVIEW_QUERY);
+    const apply = () => setDesktop(media.matches);
+    apply();
+    media.addEventListener("change", apply);
+    return () => media.removeEventListener("change", apply);
+  }, []);
+  return desktop;
+}
+
+function unvotedPreviewLimit(feedLayout: boolean, desktop: boolean): number {
+  if (feedLayout || desktop) return OPINION_POLL_UNVOTED_PREVIEW_DESKTOP;
+  return OPINION_POLL_UNVOTED_PREVIEW_MOBILE_SECTION;
+}
 
 /** Poll row shape from `/api/opinion-polls` (Vote + profile Vote tab). */
 export interface OpinionPollCardPoll {
@@ -150,7 +171,10 @@ export function OpinionPollCard({
   // orderIndex so we don't telegraph popular picks before voting.
   const displayOptions = sortOpinionPollOptionsForCard(options, voted);
   const hasVoted = !!voted;
-  const previewLimit = hasVoted ? OPINION_POLL_VOTED_PREVIEW_COUNT : OPINION_POLL_UNVOTED_PREVIEW_COUNT;
+  const desktopPreview = useDesktopPreview();
+  const previewLimit = hasVoted
+    ? OPINION_POLL_VOTED_PREVIEW_COUNT
+    : unvotedPreviewLimit(feedLayout, desktopPreview);
   const previewCount = feedLayout && listExpanded ? displayOptions.length : previewLimit;
   const visibleOptions = displayOptions.slice(0, previewCount);
   const remainingCount = Math.max(0, options.length - visibleOptions.length);
@@ -424,10 +448,14 @@ export function OpinionPollCard({
           )
         )}
 
-        <div className={feedLayout ? "mt-auto flex min-h-0 flex-1 flex-col justify-end" : undefined} data-card-tour="vote">
+        <div className={cn(feedLayout && "mt-auto flex min-h-0 flex-1 flex-col justify-end", !feedLayout && !hasVoted && "flex min-h-0 flex-1 flex-col")} data-card-tour="vote">
         {!hasVoted ? (
           <div
-            className={cn("space-y-1.5", feedLayout && listExpanded && "min-h-0 flex-1 overflow-y-auto md:max-h-full")}
+            className={cn(
+              "space-y-1.5",
+              feedLayout && listExpanded && "min-h-0 flex-1 overflow-y-auto md:max-h-full",
+              !feedLayout && remainingCount === 0 && "flex min-h-0 flex-1 flex-col justify-between",
+            )}
             data-swipe-scroll={feedLayout && listExpanded ? "" : undefined}
           >
             {visibleOptions.map((option, idx) => {
