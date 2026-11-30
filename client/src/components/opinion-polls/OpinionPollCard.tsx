@@ -51,7 +51,15 @@ function parseOpinionPollCardError(err: unknown): { message: string; retryAfter?
   return { message: "Something went wrong. Please try again." };
 }
 
-const OPINION_POLL_PREVIEW_COUNT = 4;
+/** Voted cards keep four options; the crowd line and picked pill sit underneath. */
+const OPINION_POLL_VOTED_PREVIEW_COUNT = 4;
+/**
+ * Unvoted cards show two extra options so the crowd line and picked pill
+ * can take their place without resizing the card. Six rows finish 9px under
+ * a voted card in the mobile feed; five finish 61px under. Fewer options
+ * than this are all shown.
+ */
+const OPINION_POLL_UNVOTED_PREVIEW_COUNT = 6;
 
 /** Poll row shape from `/api/opinion-polls` (Vote + profile Vote tab). */
 export interface OpinionPollCardPoll {
@@ -141,7 +149,9 @@ export function OpinionPollCard({
   // update dynamically as votes come in. Pre-vote we keep the authored
   // orderIndex so we don't telegraph popular picks before voting.
   const displayOptions = sortOpinionPollOptionsForCard(options, voted);
-  const previewCount = feedLayout && listExpanded ? displayOptions.length : OPINION_POLL_PREVIEW_COUNT;
+  const hasVoted = !!voted;
+  const previewLimit = hasVoted ? OPINION_POLL_VOTED_PREVIEW_COUNT : OPINION_POLL_UNVOTED_PREVIEW_COUNT;
+  const previewCount = feedLayout && listExpanded ? displayOptions.length : previewLimit;
   const visibleOptions = displayOptions.slice(0, previewCount);
   const remainingCount = Math.max(0, options.length - visibleOptions.length);
   const categoryKey = poll.category ?? "";
@@ -186,12 +196,15 @@ export function OpinionPollCard({
     e.stopPropagation();
     if (!voted) {
       const previousVote = voted;
+      const wasExpanded = feedExpanded;
       setVoted(optionId);
+      setFeedExpanded(false);
       setOptionsDrawerOpen(false);
       try {
         await onVote(poll.slug, optionId);
       } catch (err) {
         setVoted(poll.userVote ?? previousVote);
+        if (wasExpanded) setFeedExpanded(true);
         // Gate failure: the caller already started the redirect-to-signup
         // flow — surfacing an error toast here would double-message the user.
         if (isVoteGateRedirectError(err)) return;
@@ -282,7 +295,6 @@ export function OpinionPollCard({
     }
   };
 
-  const hasVoted = !!voted;
   const votedOption = options.find((o) => o.id === voted);
   const votedPillLabel = votedOption?.name ?? "Voted";
   const showDiscussion = enableDiscussion && !!poll.slug;
@@ -488,7 +500,7 @@ export function OpinionPollCard({
           </div>
         )}
 
-        {feedLayout && (remainingCount > 0 || listExpanded) && options.length > OPINION_POLL_PREVIEW_COUNT && (
+        {feedLayout && (remainingCount > 0 || listExpanded) && options.length > OPINION_POLL_VOTED_PREVIEW_COUNT && (
           <button
             type="button"
             onClick={() => setFeedExpanded((open) => !open)}
