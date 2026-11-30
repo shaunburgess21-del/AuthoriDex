@@ -1292,8 +1292,8 @@ export default function VotePage() {
   });
   useEffect(() => {
     publishVoteTourSection(activeSection);
-    return () => publishVoteTourSection("All");
   }, [activeSection]);
+  useEffect(() => () => publishVoteTourSection("All"), []);
   const [mixedFeedSearch, setMixedFeedSearch] = useState(() => {
     if (voteHubReturn?.activeSection !== "All") return "";
     // Desktop All restores each section's own search box, not the mix field.

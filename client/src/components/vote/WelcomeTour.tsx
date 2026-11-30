@@ -8,6 +8,7 @@ import { isNativeApp } from "@/lib/nativeOAuth";
 import { isNativeSurface } from "@/lib/nativeCopy";
 import { pointerStayedWithinSlop } from "@/components/vote/swipeGesture";
 import { VOTE_FEED_REVEAL_FIRST_MATCHUP, VOTE_STICKY_BAND_REVEAL } from "@/lib/voteMixedFeed";
+import { isCardTypeTourActive } from "@/lib/cardTypeTour";
 import { armTourClickShield } from "@/lib/tourClickShield";
 import { cn } from "@/lib/utils";
 import {
@@ -456,6 +457,12 @@ export function WelcomeTourHost() {
   const complete = useCallback(() => finish("complete"), [finish]);
 
   const begin = useCallback((source: TourSource) => {
+    if (isCardTypeTourActive()) {
+      // requestWelcomeTour arms the vote blocker before this runs when a
+      // pending replay is drained on mount. Drop it without writing seen.
+      setWelcomeTourActive(false);
+      return;
+    }
     endedRef.current = false;
     practicePickRef.current = null;
     clearTourPracticeSelection();
