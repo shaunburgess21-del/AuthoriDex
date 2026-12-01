@@ -15,6 +15,7 @@ import type { Swiper as SwiperType } from "swiper";
 import "swiper/css";
 import "swiper/css/virtual";
 import { WindowedDotIndicator, type WindowedDotAccent } from "@/components/WindowedDotIndicator";
+import { cn } from "@/lib/utils";
 import { HIDE_EXIT_DWELL_MS } from "@/hooks/useHideExitQueue";
 import { carouselIndexAfterRemoval } from "@/lib/voted-card-retain";
 
@@ -59,6 +60,8 @@ export interface MobileCardCarouselProps {
    * Disables Virtual slides; use for World Markets grouped rows.
    */
   autoHeight?: boolean;
+  /** Stretch every slide to the tallest card and keep that height while swiping. */
+  fillSlides?: boolean;
 }
 
 export const MobileCardCarousel = forwardRef<CardSectionHandle, MobileCardCarouselProps>(
@@ -71,6 +74,7 @@ export const MobileCardCarousel = forwardRef<CardSectionHandle, MobileCardCarous
       className,
       showDots = true,
       autoHeight = false,
+      fillSlides = false,
     },
     ref,
   ) {
@@ -88,7 +92,8 @@ export const MobileCardCarousel = forwardRef<CardSectionHandle, MobileCardCarous
     const activeIndexRef = useRef(activeIndex);
     activeIndexRef.current = activeIndex;
 
-    const modules = useMemo(() => (autoHeight ? [A11y] : [A11y, Virtual]), [autoHeight]);
+    const mountAllSlides = autoHeight || fillSlides;
+    const modules = useMemo(() => (mountAllSlides ? [A11y] : [A11y, Virtual]), [mountAllSlides]);
 
     // Guard against calling updateAutoHeight() on a destroyed / not-yet-
     // initialised Swiper — that throws "Cannot read properties of undefined
@@ -285,7 +290,7 @@ export const MobileCardCarousel = forwardRef<CardSectionHandle, MobileCardCarous
           cssMode={false}
           autoHeight={autoHeight}
           virtual={
-            autoHeight ? undefined : { addSlidesBefore: 1, addSlidesAfter: 2 }
+            mountAllSlides ? undefined : { addSlidesBefore: 1, addSlidesAfter: 2 }
           }
           pagination={false}
           onSwiper={(s) => {
@@ -305,15 +310,23 @@ export const MobileCardCarousel = forwardRef<CardSectionHandle, MobileCardCarous
             prevSlideMessage: "Previous slide",
             nextSlideMessage: "Next slide",
           }}
-          className="pt-0 pb-2"
+          className={cn(
+            "pt-0 pb-2",
+            fillSlides &&
+              "[&_.swiper-wrapper]:items-stretch [&_.swiper-slide]:!h-auto [&_.swiper-slide]:flex [&_.swiper-slide]:self-stretch [&_.swiper-slide>div]:flex [&_.swiper-slide>div]:h-auto [&_.swiper-slide>div]:min-h-full [&_.swiper-slide>div]:w-full [&_.swiper-slide>div]:flex-1 [&_.swiper-slide>div]:flex-col",
+          )}
           data-testid={`${testIdPrefix}-carousel`}
         >
           {items.map((item, i) => {
             const slideKey = mobileSlideKey(item, i);
             return (
-              <SwiperSlide key={slideKey} {...(autoHeight ? {} : { virtualIndex: i })}>
+              <SwiperSlide key={slideKey} {...(mountAllSlides ? {} : { virtualIndex: i })}>
                 <div
-                  className={`w-full px-1.5${mobileSlideMinHeight ? ` ${mobileSlideMinHeight} flex flex-col [&>*]:h-full` : ""}`}
+                  className={cn(
+                    "w-full px-1.5",
+                    mobileSlideMinHeight && `${mobileSlideMinHeight} flex flex-col [&>*]:h-full`,
+                    fillSlides && "flex min-h-full flex-1 flex-col [&>*]:flex [&>*]:min-h-full [&>*]:flex-1 [&>*]:flex-col",
+                  )}
                 >
                   {item}
                 </div>

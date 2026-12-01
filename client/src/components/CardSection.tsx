@@ -25,6 +25,12 @@ interface CardSectionProps {
   /** Collapse Swiper height to the active slide (content-sized cards). Disables Virtual slides. */
   autoHeight?: boolean;
   /**
+   * Keep every mobile slide as tall as the tallest card, and stretch each
+   * card to that slide. Virtual slides are off so swiping cannot change the
+   * height when a tall card leaves the window.
+   */
+  fillSlides?: boolean;
+  /**
    * Keep this child in the desktop grid even when it sits past `desktopLimit`,
    * so a just-voted card can be scrolled back into view.
    */
@@ -52,6 +58,7 @@ export const CardSection = forwardRef<CardSectionHandle, CardSectionProps>(funct
     centerShortRows = false,
     mobileSlideMinHeight,
     autoHeight,
+    fillSlides,
     revealKey,
   },
   ref,
@@ -105,6 +112,7 @@ export const CardSection = forwardRef<CardSectionHandle, CardSectionProps>(funct
           dotActiveColor={dotActiveColor}
           mobileSlideMinHeight={mobileSlideMinHeight}
           autoHeight={autoHeight}
+          fillSlides={fillSlides}
         />
       </div>
     </div>

@@ -51,7 +51,36 @@ function parseOpinionPollCardError(err: unknown): { message: string; retryAfter?
   return { message: "Something went wrong. Please try again." };
 }
 
-const OPINION_POLL_PREVIEW_COUNT = 4;
+/** Voted cards keep four options; the crowd line and picked pill sit underneath. */
+const OPINION_POLL_VOTED_PREVIEW_COUNT = 4;
+/**
+ * Unvoted row count. The mobile Opinion Polls swiper uses "View all N
+ * options", where five rows leave the voted card a little taller and the
+ * slide stretch closes the rest. Six rows stay on desktop (the 1280 grid)
+ * and on the mixed-feed "+N more" card.
+ */
+const OPINION_POLL_UNVOTED_PREVIEW_DESKTOP = 6;
+const OPINION_POLL_UNVOTED_PREVIEW_MOBILE_SECTION = 5;
+const DESKTOP_PREVIEW_QUERY = "(min-width: 768px)";
+
+function useDesktopPreview(): boolean {
+  const [desktop, setDesktop] = useState(() =>
+    typeof window !== "undefined" && window.matchMedia(DESKTOP_PREVIEW_QUERY).matches,
+  );
+  useEffect(() => {
+    const media = window.matchMedia(DESKTOP_PREVIEW_QUERY);
+    const apply = () => setDesktop(media.matches);
+    apply();
+    media.addEventListener("change", apply);
+    return () => media.removeEventListener("change", apply);
+  }, []);
+  return desktop;
+}
+
+function unvotedPreviewLimit(feedLayout: boolean, desktop: boolean): number {
+  if (feedLayout || desktop) return OPINION_POLL_UNVOTED_PREVIEW_DESKTOP;
+  return OPINION_POLL_UNVOTED_PREVIEW_MOBILE_SECTION;
+}
 
 /** Poll row shape from `/api/opinion-polls` (Vote + profile Vote tab). */
 export interface OpinionPollCardPoll {
@@ -141,7 +170,12 @@ export function OpinionPollCard({
   // update dynamically as votes come in. Pre-vote we keep the authored
   // orderIndex so we don't telegraph popular picks before voting.
   const displayOptions = sortOpinionPollOptionsForCard(options, voted);
-  const previewCount = feedLayout && listExpanded ? displayOptions.length : OPINION_POLL_PREVIEW_COUNT;
+  const hasVoted = !!voted;
+  const desktopPreview = useDesktopPreview();
+  const previewLimit = hasVoted
+    ? OPINION_POLL_VOTED_PREVIEW_COUNT
+    : unvotedPreviewLimit(feedLayout, desktopPreview);
+  const previewCount = feedLayout && listExpanded ? displayOptions.length : previewLimit;
   const visibleOptions = displayOptions.slice(0, previewCount);
   const remainingCount = Math.max(0, options.length - visibleOptions.length);
   const categoryKey = poll.category ?? "";
@@ -186,12 +220,15 @@ export function OpinionPollCard({
     e.stopPropagation();
     if (!voted) {
       const previousVote = voted;
+      const wasExpanded = feedExpanded;
       setVoted(optionId);
+      setFeedExpanded(false);
       setOptionsDrawerOpen(false);
       try {
         await onVote(poll.slug, optionId);
       } catch (err) {
         setVoted(poll.userVote ?? previousVote);
+        if (wasExpanded) setFeedExpanded(true);
         // Gate failure: the caller already started the redirect-to-signup
         // flow — surfacing an error toast here would double-message the user.
         if (isVoteGateRedirectError(err)) return;
@@ -282,7 +319,6 @@ export function OpinionPollCard({
     }
   };
 
-  const hasVoted = !!voted;
   const votedOption = options.find((o) => o.id === voted);
   const votedPillLabel = votedOption?.name ?? "Voted";
   const showDiscussion = enableDiscussion && !!poll.slug;
@@ -412,10 +448,14 @@ export function OpinionPollCard({
           )
         )}
 
-        <div className={feedLayout ? "mt-auto flex min-h-0 flex-1 flex-col justify-end" : undefined} data-card-tour="vote">
+        <div className={cn(feedLayout && "mt-auto flex min-h-0 flex-1 flex-col justify-end", !feedLayout && !hasVoted && "flex min-h-0 flex-1 flex-col")} data-card-tour="vote">
         {!hasVoted ? (
           <div
-            className={cn("space-y-1.5", feedLayout && listExpanded && "min-h-0 flex-1 overflow-y-auto md:max-h-full")}
+            className={cn(
+              "space-y-1.5",
+              feedLayout && listExpanded && "min-h-0 flex-1 overflow-y-auto md:max-h-full",
+              !feedLayout && remainingCount === 0 && "flex min-h-0 flex-1 flex-col justify-between",
+            )}
             data-swipe-scroll={feedLayout && listExpanded ? "" : undefined}
           >
             {visibleOptions.map((option, idx) => {
@@ -488,7 +528,7 @@ export function OpinionPollCard({
           </div>
         )}
 
-        {feedLayout && (remainingCount > 0 || listExpanded) && options.length > OPINION_POLL_PREVIEW_COUNT && (
+        {feedLayout && (remainingCount > 0 || listExpanded) && options.length > OPINION_POLL_VOTED_PREVIEW_COUNT && (
           <button
             type="button"
             onClick={() => setFeedExpanded((open) => !open)}

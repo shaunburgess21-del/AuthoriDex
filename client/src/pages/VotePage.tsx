@@ -4010,7 +4010,7 @@ export default function VotePage() {
           {opinionPollsLoading ? (
             <CardGridSkeleton count={3} />
           ) : displayOpinionPolls.length > 0 ? (
-            <CardSection ref={opinionSectionRef} desktopLimit={6} gap="gap-5" testIdPrefix="section-opinion-polls" revealKey={votedSession.revealId}>
+            <CardSection ref={opinionSectionRef} desktopLimit={6} gap="gap-5" testIdPrefix="section-opinion-polls" revealKey={votedSession.revealId} fillSlides>
               {displayOpinionPolls.map((poll: any) => (
                 <HideExitCard
                   key={poll.id}
