@@ -28,8 +28,9 @@ function writeStored(value: string) {
 }
 
 /**
- * First-visit explanation above the home leaderboard.
+ * First-visit explanation above the Rankings leaderboard.
  * Full card once, a single line on later visits, gone after dismiss.
+ * Mounted only on `/rankings`. Dismissal stays on `voxdex_home_intro`.
  */
 export function HomeIntro() {
   const [mode, setMode] = useState<HomeIntroMode>(() => homeIntroModeFromStored(readStored()));
