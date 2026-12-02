@@ -94,6 +94,27 @@ describe("home intro", () => {
     assert.ok(HOME_INTRO_COMPACT.length < 80);
   });
 
+  it("tightens the compact strip only below 380px", () => {
+    const source = readFileSync(new URL("../client/src/components/HomeIntro.tsx", import.meta.url), "utf8");
+    const start = source.indexOf('data-testid="home-intro-compact"');
+    const end = source.indexOf('data-testid="home-intro"');
+    assert.ok(start > 0 && end > start);
+    const compact = source.slice(start - 500, end);
+    assert.match(compact, /px-3/);
+    assert.match(compact, /gap-2/);
+    assert.match(compact, /text-sm/);
+    assert.match(compact, /h-7 w-7/);
+    assert.match(compact, /max-\[379px\]:px-2\.5/);
+    assert.match(compact, /max-\[379px\]:gap-1\.5/);
+    assert.match(compact, /max-\[379px\]:text-\[13px\]/);
+    assert.match(compact, /max-\[349px\]:px-1/);
+    assert.match(compact, /max-\[349px\]:gap-1/);
+    assert.match(compact, /max-\[349px\]:h-5/);
+    assert.match(compact, /max-\[349px\]:w-5/);
+    assert.equal(compact.includes("sm:"), false);
+    assert.equal(HOME_INTRO_COMPACT, "Who the world's talking about, ranked live.");
+  });
+
   it("mounts the strip on rankings only", () => {
     const rankings = readFileSync(new URL("../client/src/pages/HomePage.tsx", import.meta.url), "utf8");
     assert.match(rankings, /<HomeIntro \/>/);
