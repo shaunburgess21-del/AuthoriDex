@@ -81,7 +81,7 @@ describe("home intro", () => {
     assert.equal(HOME_INTRO_STORAGE_KEY, "voxdex_home_intro");
     assert.equal(
       HOME_INTRO_COMPACT,
-      "Who the world is talking about right now, ranked live.",
+      "Who the world's talking about, ranked live.",
     );
     assert.equal(/climb/i.test(HOME_INTRO_COMPACT), false);
     const copy = [HOME_INTRO_TAGLINE, HOME_INTRO_COMPACT, ...HOME_INTRO_STEPS.map((step) => `${step.title} ${step.detail}`)].join(" ");

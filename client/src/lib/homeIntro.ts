@@ -14,7 +14,7 @@ export const HOME_INTRO_STEPS = [
  * page (`/rankings`); Vote, Predict, Voices, and Insights do not render it.
  * Describes the live attention index — a visitor does not climb it.
  */
-export const HOME_INTRO_COMPACT = "Who the world is talking about right now, ranked live.";
+export const HOME_INTRO_COMPACT = "Who the world's talking about, ranked live.";
 
 export type HomeIntroMode = "full" | "compact" | "hidden";
 
