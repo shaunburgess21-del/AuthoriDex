@@ -8,6 +8,7 @@ import {
 import {
   HOME_INTRO_COMPACT,
   HOME_INTRO_STEPS,
+  HOME_INTRO_STORAGE_KEY,
   HOME_INTRO_TAGLINE,
   homeIntroModeFromStored,
   homeIntroStoredAfterSeen,
@@ -76,13 +77,51 @@ describe("home intro", () => {
     assert.equal(homeIntroStoredAfterSeen("hidden"), "hidden");
   });
 
-  it("keeps the copy short and does not call Vox money", () => {
+  it("uses a rankings line that does not say visitors climb the index", () => {
+    assert.equal(HOME_INTRO_STORAGE_KEY, "voxdex_home_intro");
+    assert.equal(
+      HOME_INTRO_COMPACT,
+      "Who the world's talking about, ranked live.",
+    );
+    assert.equal(/climb/i.test(HOME_INTRO_COMPACT), false);
     const copy = [HOME_INTRO_TAGLINE, HOME_INTRO_COMPACT, ...HOME_INTRO_STEPS.map((step) => `${step.title} ${step.detail}`)].join(" ");
+    assert.equal(/climb the (live )?index/i.test(copy), false);
     assert.match(copy, /Vote/);
     assert.match(copy, /Predict/);
-    assert.match(copy, /Climb/);
+    assert.equal(HOME_INTRO_STEPS.find((step) => step.title === "Climb")?.detail, "Earn XP as you go");
     assert.equal(/money|cash|dollar|payout|real currency/i.test(copy), false);
     assert.ok(HOME_INTRO_TAGLINE.length < 80);
+    assert.ok(HOME_INTRO_COMPACT.length < 80);
+  });
+
+  it("tightens the compact strip only below 380px", () => {
+    const source = readFileSync(new URL("../client/src/components/HomeIntro.tsx", import.meta.url), "utf8");
+    const start = source.indexOf('data-testid="home-intro-compact"');
+    const end = source.indexOf('data-testid="home-intro"');
+    assert.ok(start > 0 && end > start);
+    const compact = source.slice(start - 500, end);
+    assert.match(compact, /px-3/);
+    assert.match(compact, /gap-2/);
+    assert.match(compact, /text-sm/);
+    assert.match(compact, /h-7 w-7/);
+    assert.match(compact, /max-\[379px\]:px-2\.5/);
+    assert.match(compact, /max-\[379px\]:gap-1\.5/);
+    assert.match(compact, /max-\[379px\]:text-\[13px\]/);
+    assert.match(compact, /max-\[349px\]:px-1/);
+    assert.match(compact, /max-\[349px\]:gap-1/);
+    assert.match(compact, /max-\[349px\]:h-5/);
+    assert.match(compact, /max-\[349px\]:w-5/);
+    assert.equal(compact.includes("sm:"), false);
+    assert.equal(HOME_INTRO_COMPACT, "Who the world's talking about, ranked live.");
+  });
+
+  it("mounts the strip on rankings only", () => {
+    const rankings = readFileSync(new URL("../client/src/pages/HomePage.tsx", import.meta.url), "utf8");
+    assert.match(rankings, /<HomeIntro \/>/);
+    for (const page of ["VotePage.tsx", "PredictPage.tsx", "VoicesPage.tsx", "InsightsPage.tsx"]) {
+      const source = readFileSync(new URL(`../client/src/pages/${page}`, import.meta.url), "utf8");
+      assert.equal(source.includes("HomeIntro"), false, page);
+    }
   });
 });
 

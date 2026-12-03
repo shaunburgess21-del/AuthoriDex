@@ -28,8 +28,9 @@ function writeStored(value: string) {
 }
 
 /**
- * First-visit explanation above the home leaderboard.
+ * First-visit explanation above the Rankings leaderboard.
  * Full card once, a single line on later visits, gone after dismiss.
+ * Mounted only on `/rankings`. Dismissal stays on `voxdex_home_intro`.
  */
 export function HomeIntro() {
   const [mode, setMode] = useState<HomeIntroMode>(() => homeIntroModeFromStored(readStored()));
@@ -46,21 +47,23 @@ export function HomeIntro() {
     setMode("hidden");
   };
 
+  // Under 380px the line is 13px with tighter padding. Under 350px the
+  // close control shrinks so 320px still fits. 380px and up are unchanged.
   if (mode === "compact") {
     return (
       <div
-        className="mb-3 flex items-center gap-2 rounded-lg border border-border/60 bg-muted/30 px-3 py-2"
+        className="mb-3 flex items-center gap-2 rounded-lg border border-border/60 bg-muted/30 px-3 py-2 max-[379px]:gap-1.5 max-[379px]:px-2.5 max-[349px]:gap-1 max-[349px]:px-1"
         data-testid="home-intro-compact"
       >
-        <p className="min-w-0 flex-1 text-sm text-muted-foreground">{HOME_INTRO_COMPACT}</p>
+        <p className="min-w-0 flex-1 text-sm text-muted-foreground max-[379px]:text-[13px]">{HOME_INTRO_COMPACT}</p>
         <button
           type="button"
           onClick={dismiss}
-          className="inline-flex h-7 w-7 shrink-0 items-center justify-center rounded-md text-muted-foreground hover:bg-muted hover:text-foreground"
+          className="inline-flex h-7 w-7 shrink-0 items-center justify-center rounded-md text-muted-foreground hover:bg-muted hover:text-foreground max-[349px]:h-5 max-[349px]:w-5"
           aria-label="Dismiss introduction"
           data-testid="button-dismiss-home-intro"
         >
-          <X className="h-3.5 w-3.5" />
+          <X className="h-3.5 w-3.5 max-[349px]:h-3 max-[349px]:w-3" />
         </button>
       </div>
     );

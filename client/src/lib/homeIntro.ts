@@ -9,7 +9,12 @@ export const HOME_INTRO_STEPS = [
   { title: "Climb", detail: "Earn XP as you go" },
 ] as const;
 
-export const HOME_INTRO_COMPACT = "Vote, predict, and climb the live index.";
+/**
+ * Compact strip on Rankings only. `HomeIntro` is mounted from the rankings
+ * page (`/rankings`); Vote, Predict, Voices, and Insights do not render it.
+ * Describes the live attention index — a visitor does not climb it.
+ */
+export const HOME_INTRO_COMPACT = "Who the world's talking about, ranked live.";
 
 export type HomeIntroMode = "full" | "compact" | "hidden";
 
