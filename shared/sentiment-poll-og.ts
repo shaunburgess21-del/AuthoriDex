@@ -1,8 +1,11 @@
+import { sentimentPollResultsSpokenSplit } from "./lib/sentiment-poll-choice";
+
 /**
  * Sentiment poll OG share image cache bust — keep server meta and client meta in sync.
- * v5: canonical card is the existing 1200×630 PNG with the live split. The .jpg route stays.
+ * v6: description and pills say Yes / Not sure / No. Colours stay on the same
+ * options. The renderer ignores `v`; the query is only the cache key. The .jpg route stays.
  */
-export const SENTIMENT_POLL_OG_IMAGE_VERSION = "5";
+export const SENTIMENT_POLL_OG_IMAGE_VERSION = "6";
 
 /** Relative path for useDocumentMeta / og:image (prepend origin on server). */
 export function sentimentPollOgImagePath(slug: string): string {
@@ -25,5 +28,9 @@ export function sentimentDocumentDescription(input: {
   const neutral = input.neutralPercent ?? 0;
   const disagree = input.disagreePercent ?? 0;
   if (agree + neutral + disagree <= 0) return base;
-  return `${base} Agree ${agree}% · Neutral ${neutral}% · Disagree ${disagree}%.`;
+  return `${base} ${sentimentPollResultsSpokenSplit({
+    agreePercent: agree,
+    neutralPercent: neutral,
+    disagreePercent: disagree,
+  })}.`;
 }
