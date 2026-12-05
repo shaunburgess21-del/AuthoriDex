@@ -30,6 +30,7 @@ import { CREDIT_ACTIONS } from "@shared/credit-config";
 import { VoxText } from "@/components/VoxText";
 import { VoxMark } from "@/components/VoxMark";
 import { InfoHint } from "@/components/InfoHint";
+import { VOX_NO_CASH_VALUE_TEXT } from "@/lib/voxDisclosure";
 
 
 
@@ -1166,8 +1167,11 @@ export function StakeModal({
             Sign in to place your prediction
           </p>
         )}
-        <p className="text-[10px] text-muted-foreground/60 text-center -mt-0.5">
-          Vox is VoxDex&apos;s virtual currency — no cash value.
+        <p
+          className="text-[10px] text-muted-foreground/60 text-center -mt-0.5"
+          data-testid="stake-vox-disclosure"
+        >
+          {VOX_NO_CASH_VALUE_TEXT}
         </p>
       </DialogContent>
     </Dialog>
