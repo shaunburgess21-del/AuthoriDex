@@ -7,6 +7,8 @@
  * itself.
  */
 
+import { sentimentPollOptionsPhrase } from "@shared/lib/sentiment-poll-choice";
+
 export const CARD_TOUR_TARGET_ATTR = "data-card-tour";
 
 /** Set on the one card every step of a tour measures. */
@@ -69,7 +71,7 @@ const STEPS: Record<CardTypeTourKind, readonly CardTypeTourStep[]> = {
       id: "sentiment:vote",
       role: "vote",
       title: "Agree?",
-      body: "Tap Agree, Neutral, or Disagree. One tap saves your vote.",
+      body: `Tap ${sentimentPollOptionsPhrase()}. One tap saves your vote.`,
     },
     {
       id: "sentiment:comments",

@@ -153,7 +153,7 @@ describe("my votes crowd fields", () => {
     );
     assert.equal(
       myVoteCrowdCopy({ voteType: "trending_poll", crowdPercent: 40, choiceLabel: "Agree" }),
-      "You and 40% agreed",
+      "You and 40% said yes",
     );
     assert.equal(
       myVoteCrowdCopy({ voteType: "overall_rating", crowdPercent: 40, choiceLabel: "Like" }),

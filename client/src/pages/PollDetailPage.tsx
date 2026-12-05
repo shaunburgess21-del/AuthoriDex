@@ -38,10 +38,14 @@ import { CardComments, useCommentCount } from "@/components/comments/CardComment
 import { RelatedVoteItems } from "@/components/vote/RelatedVoteItems";
 import { useDocumentMeta } from "@/hooks/useDocumentMeta";
 import { sentimentDocumentDescription, sentimentPollOgImagePath } from "@shared/sentiment-poll-og";
-import { normalizeSentimentChoice } from "@shared/lib/sentiment-poll-choice";
+import {
+  normalizeSentimentChoice,
+  sentimentPollResultsSpokenSplit,
+  sentimentPollScreenReaderDescription,
+} from "@shared/lib/sentiment-poll-choice";
 import { CompactResultRows } from "@/components/vote/CompactResultRows";
 import { CrowdLine } from "@/components/vote/CrowdLine";
-import { choiceCrowdLine } from "@/lib/crowdLine";
+import { sentimentCrowdLine } from "@/lib/crowdLine";
 import { voteDetailSectionCardClass } from "@/lib/vote-detail-ui";
 import { useSupabaseUrl } from "@/lib/imageResolver";
 import { getDisplayImageUrl } from "@/lib/imageTransform";
@@ -264,19 +268,26 @@ export default function PollDetailPage() {
     void sharePage(shareTitle, { surface: "poll" });
   };
 
-  // Dynamic <title> + OG/Twitter meta. Middleware puts the same tags in
-  // the first HTML response; this keeps the live document head in sync.
+  // Dynamic <title> + document description. OG/Twitter stay on
+  // sentimentDocumentDescription so the share preview is unchanged.
+  // The screen-reader description uses the Yes / Not sure / No labels.
+  const descriptionInput = poll
+    ? {
+        subjectText: poll.subjectText,
+        description: poll.description,
+        agreePercent: poll.agreePercent,
+        neutralPercent: poll.neutralPercent,
+        disagreePercent: poll.disagreePercent,
+        totalVotes: poll.totalVotes,
+      }
+    : null;
   useDocumentMeta({
     title: shareTitle,
-    description: poll
-      ? sentimentDocumentDescription({
-          subjectText: poll.subjectText,
-          description: poll.description,
-          agreePercent: poll.agreePercent,
-          neutralPercent: poll.neutralPercent,
-          disagreePercent: poll.disagreePercent,
-          totalVotes: poll.totalVotes,
-        })
+    description: descriptionInput
+      ? sentimentPollScreenReaderDescription(descriptionInput)
+      : null,
+    socialDescription: descriptionInput
+      ? sentimentDocumentDescription(descriptionInput)
       : null,
     image: shareImagePath,
   });
@@ -488,6 +499,15 @@ export default function PollDetailPage() {
             Results
           </h2>
 
+          {(poll.totalVotes ?? 0) > 0 ? (
+            <p className="sr-only">
+              {sentimentPollResultsSpokenSplit({
+                agreePercent: poll.agreePercent,
+                neutralPercent: poll.neutralPercent,
+                disagreePercent: poll.disagreePercent,
+              })}
+            </p>
+          ) : null}
           <CompactResultRows
             rows={[
               {
@@ -528,7 +548,7 @@ export default function PollDetailPage() {
           {displayUserVote ? (
             <CrowdLine
               text={
-                choiceCrowdLine(
+                sentimentCrowdLine(
                   [
                     { key: "agree", percent: poll.agreePercent },
                     { key: "neutral", percent: poll.neutralPercent },
@@ -538,7 +558,7 @@ export default function PollDetailPage() {
                 )?.text ?? null
               }
               share={(() => {
-                const line = choiceCrowdLine(
+                const line = sentimentCrowdLine(
                   [
                     { key: "agree", percent: poll.agreePercent },
                     { key: "neutral", percent: poll.neutralPercent },

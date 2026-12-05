@@ -23,6 +23,7 @@ import { Tooltip, TooltipContent, TooltipTrigger } from "@/components/ui/tooltip
 import { PersonAvatar } from "@/components/PersonAvatar";
 import { cn } from "@/lib/utils";
 import { myVoteCrowdCopy, myVoteHref } from "@/lib/myVoteCrowd";
+import { getSentimentPollChoiceLabel } from "@/lib/sentimentPollVoteDisplay";
 
 export interface MyVoteCardData {
   id: string;
@@ -199,20 +200,20 @@ function PickChip({ vote }: { vote: MyVoteCardData }) {
     if (value > 0) {
       return (
         <Badge className="bg-emerald-500/15 text-emerald-600 dark:text-emerald-300 border-emerald-500/30 gap-1">
-          <TrendingUp className="h-3 w-3" /> {detail ?? "Agree"}
+          <TrendingUp className="h-3 w-3" /> {detail ?? getSentimentPollChoiceLabel("agree")}
         </Badge>
       );
     }
     if (value < 0) {
       return (
         <Badge className="bg-rose-500/15 text-rose-600 dark:text-rose-300 border-rose-500/30 gap-1">
-          <TrendingDown className="h-3 w-3" /> {detail ?? "Disagree"}
+          <TrendingDown className="h-3 w-3" /> {detail ?? getSentimentPollChoiceLabel("disagree")}
         </Badge>
       );
     }
     return (
       <Badge className="bg-zinc-500/15 text-zinc-600 dark:text-zinc-300 border-zinc-500/30 gap-1">
-        <Minus className="h-3 w-3" /> {detail ?? "Neutral"}
+        <Minus className="h-3 w-3" /> {detail ?? getSentimentPollChoiceLabel("neutral")}
       </Badge>
     );
   }

@@ -12,6 +12,7 @@ import {
   streakMilestoneActionKey,
 } from "@shared/streak-config";
 import { ANON_VOTE_BUDGET } from "../lib/rankingConfig";
+import { mapLegacySentimentPollOptionsPhrase, sentimentPollOptionsPhrase } from "@shared/lib/sentiment-poll-choice";
 
 export interface HelpXpRate {
   key: string;
@@ -40,7 +41,7 @@ const HIDDEN_XP_KEYS = new Set(["legacy_migration", "admin_adjustment"]);
 const HIDDEN_VOX_CATEGORIES = new Set(["SPECIAL"]);
 
 const FALLBACK_XP: HelpXpRate[] = [
-  { key: "vote_sentiment", label: "Sentiment Vote", xp: 20, dailyCap: 20, description: "Agree, Neutral, or Disagree on a sentiment poll" },
+  { key: "vote_sentiment", label: "Sentiment Vote", xp: 20, dailyCap: 20, description: `${sentimentPollOptionsPhrase()} on a sentiment poll` },
   { key: "vote_face_off", label: "Matchup Vote", xp: 20, dailyCap: 20, description: "Vote in a Matchup" },
   { key: "vote_induction", label: "Induction Vote", xp: 20, dailyCap: 10, description: "Vote on candidate for main leaderboard" },
   { key: "vote_curation", label: "Image Curation Vote", xp: 20, dailyCap: 20, description: "Choose which profile photo should be featured" },
@@ -131,7 +132,7 @@ export function renderRatesArticle(rates: HelpRates): string {
     rates.xp.filter((row) => !HIDDEN_XP_KEYS.has(row.key) && row.xp > 0),
     XP_ORDER,
   ).map((row) => {
-    const description = row.description?.trim();
+    const description = mapLegacySentimentPollOptionsPhrase(row.description?.trim() ?? "");
     return `- ${row.label}: ${formatCount(row.xp)} XP${xpFrequency(row)}.${description ? ` ${description}.` : ""}`;
   });
 

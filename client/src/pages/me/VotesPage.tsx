@@ -39,6 +39,7 @@ import { PersonAvatar } from "@/components/PersonAvatar";
 import { DoughnutChart, type DoughnutSegment } from "@/components/charts/DoughnutChart";
 import { useItemVisibility, voteTypeToPrivacyType } from "@/hooks/useItemVisibility";
 import { cn } from "@/lib/utils";
+import { getSentimentPollChoiceLabel } from "@/lib/sentimentPollVoteDisplay";
 import {
   ResponsiveContainer,
   LineChart,
@@ -64,7 +65,7 @@ const VOTE_TYPE_COLOR: Record<string, string> = {
   induction: "#10B981",
 };
 
-// Vote types that carry an Agree/Disagree/Neutral stance (used for voice balance).
+// Vote types bucketed into the Yes / No / Not sure voice-balance chart.
 const STANCE_VOTE_TYPES = new Set([
   "sentiment",
   "value_vote",
@@ -482,8 +483,8 @@ function OverviewTab({
       }));
   }, [allVotes]);
 
-  // Doughnut: Agree / Disagree / Neutral across stance-carrying votes.
-  // overall_rating is bucketed by zone (1-2 = disagree, 3 = neutral, 4-5 = agree).
+  // Doughnut: Yes / No / Not sure across stance-carrying votes.
+  // overall_rating is bucketed by zone (1-2 = no, 3 = not sure, 4-5 = yes).
   const voiceBalanceSegments: DoughnutSegment[] = useMemo(() => {
     let agree = 0;
     let disagree = 0;
@@ -502,9 +503,9 @@ function OverviewTab({
       else neutral += 1;
     }
     return [
-      { id: "agree", label: "Agree", value: agree, color: "#10B981" },
-      { id: "disagree", label: "Disagree", value: disagree, color: "#F43F5E" },
-      { id: "neutral", label: "Neutral", value: neutral, color: "#64748B" },
+      { id: "agree", label: getSentimentPollChoiceLabel("agree"), value: agree, color: "#10B981" },
+      { id: "disagree", label: getSentimentPollChoiceLabel("disagree"), value: disagree, color: "#F43F5E" },
+      { id: "neutral", label: getSentimentPollChoiceLabel("neutral"), value: neutral, color: "#64748B" },
     ];
   }, [allVotes]);
 

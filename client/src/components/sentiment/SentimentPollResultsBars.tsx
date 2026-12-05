@@ -9,7 +9,7 @@ export interface SentimentPollResultsBarsProps {
   compact?: boolean;
   /** Grow rows to fill leftover height (Voices card links). */
   fill?: boolean;
-  /** Agree / Neutral / Disagree to the right of each bar (hidden below sm). */
+  /** Yes / Not sure / No to the right of each bar (hidden below sm). */
   showChoiceLabels?: boolean;
   className?: string;
   testId?: string;
@@ -82,7 +82,7 @@ export function SentimentPollResultsBars({
             </div>
           </div>
           {showChoiceLabels && (
-            <span className={cn("hidden w-14 shrink-0 self-center text-[11px] font-bold sm:block", row.textClass)}>
+            <span className={cn("hidden w-14 shrink-0 self-center whitespace-nowrap text-[11px] font-bold sm:block", row.textClass)}>
               {getSentimentPollChoiceLabel(row.choice)}
             </span>
           )}

@@ -8,6 +8,7 @@
  */
 
 import type { ComponentType, SVGProps } from "react";
+import { sentimentPollOptionsPhrase } from "@shared/lib/sentiment-poll-choice";
 import {
   Zap,
   Crown,
@@ -91,7 +92,7 @@ export interface XpActionRow {
 
 /** Mirror of server/scripts/seed-gamification.ts → seedXpActions. */
 export const XP_ACTIONS: XpActionRow[] = [
-  { actionKey: "vote_sentiment", displayName: "Sentiment Vote", xpValue: 20, dailyCap: 20, description: "Agree, Neutral, or Disagree on a sentiment poll", category: "Voting" },
+  { actionKey: "vote_sentiment", displayName: "Sentiment Vote", xpValue: 20, dailyCap: 20, description: `${sentimentPollOptionsPhrase()} on a sentiment poll`, category: "Voting" },
   { actionKey: "vote_face_off", displayName: "Matchup Vote", xpValue: 20, dailyCap: 20, description: "Vote in a Matchup", category: "Voting" },
   { actionKey: "vote_induction", displayName: "Induction Vote", xpValue: 20, dailyCap: 10, description: "Vote on candidate for main leaderboard", category: "Voting" },
   { actionKey: "vote_curation", displayName: "Image Curation Vote", xpValue: 20, dailyCap: 20, description: "Choose which profile photo should be featured", category: "Voting" },
@@ -203,7 +204,7 @@ export interface VoteSurfaceRow {
 }
 
 export const VOTE_SURFACES: VoteSurfaceRow[] = [
-  { surface: "Sentiment poll", where: "/vote → Sentiment Polls, or a profile's Vote tab", xpActionKey: "vote_sentiment", detail: "Agree, Neutral, or Disagree" },
+  { surface: "Sentiment poll", where: "/vote → Sentiment Polls, or a profile's Vote tab", xpActionKey: "vote_sentiment", detail: sentimentPollOptionsPhrase() },
   { surface: "Overall rating (1–5)", where: "/vote → Overall Rating, or a profile's Vote tab", xpActionKey: null, detail: "Hate to Love. Saved, no XP." },
   { surface: "Matchup vote (head-to-head)", where: "/vote → Matchups", xpActionKey: "vote_face_off" },
   { surface: "Induction vote", where: "/vote → Induction Queue", xpActionKey: "vote_induction" },

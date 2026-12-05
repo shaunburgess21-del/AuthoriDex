@@ -29,6 +29,7 @@ import { useInsightsQuery } from "@/lib/insights-hooks";
 import { useInsightsTabActive } from "./insightsTabActive";
 import { logInsightsEvent } from "@/lib/insights-telemetry";
 import { writeInsightsQuery } from "@shared/insights/filters";
+import { getSentimentPollChoiceLabel } from "@/lib/sentimentPollVoteDisplay";
 import type {
   InsightsApprovalPersonRow,
   InsightsDiscoverRow,
@@ -612,15 +613,15 @@ function SentimentLegend() {
     <div className="flex flex-wrap items-center justify-end gap-x-3 gap-y-1 text-[10px] text-muted-foreground">
       <span className="inline-flex items-center gap-1">
         <span className="h-2 w-2 shrink-0 rounded-full bg-green-500" aria-hidden />
-        Agree
+        {getSentimentPollChoiceLabel("agree")}
       </span>
       <span className="inline-flex items-center gap-1">
         <span className="h-2 w-2 shrink-0 rounded-full bg-slate-400" aria-hidden />
-        Neutral
+        {getSentimentPollChoiceLabel("neutral")}
       </span>
       <span className="inline-flex items-center gap-1">
         <span className="h-2 w-2 shrink-0 rounded-full bg-red-500" aria-hidden />
-        Disagree
+        {getSentimentPollChoiceLabel("disagree")}
       </span>
     </div>
   );

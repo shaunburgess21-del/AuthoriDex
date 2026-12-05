@@ -13,7 +13,7 @@ import {
 } from "@shared/schema";
 import type { VoteFeedItem } from "@shared/insights/types";
 import { VOTE_SURFACE_LABELS } from "@shared/insights/constants";
-import { getSentimentPollChoiceLabel, normalizeSentimentChoice } from "@shared/lib/sentiment-poll-choice";
+import { getSentimentPollChoiceLabel } from "@shared/lib/sentiment-poll-choice";
 import { memoizeAsync } from "./request-memo";
 
 export const VOTE_RECENT_ACTIVITY_MEMO_MS = 20_000;
@@ -294,18 +294,10 @@ export async function loadRecentVoteActivity(limit: number): Promise<VoteFeedIte
       } else if (surface === "trending_poll") {
         const poll = sentimentPollsMap.get(row.target_id);
         if (!poll || poll.visibility !== "live") continue;
-        const normalized = normalizeSentimentChoice(row.choice);
         choiceLabel = choiceLabelForSentiment(row.choice ?? "");
         targetTitle = poll.headline;
         targetHref = poll.slug ? `/polls/${poll.slug}` : null;
-        actionText =
-          normalized === "agree"
-            ? "agreed"
-            : normalized === "disagree"
-              ? "disagreed"
-              : normalized === "neutral"
-                ? "stayed neutral on"
-                : `voted on`;
+        actionText = choiceLabel ? `voted ${choiceLabel}` : "voted on";
       } else if (surface === "opinion_poll") {
         const poll = opinionPollsMap.get(row.target_id);
         if (!poll || poll.visibility !== "live") continue;

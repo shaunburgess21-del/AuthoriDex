@@ -96,5 +96,5 @@ test("buildVoteActionDisplay trending poll with choice", () => {
       trendingPollSlug: "should-we-expand",
     },
   );
-  assert.equal(result.displayTitle, "Should we expand? (Agree)");
+  assert.equal(result.displayTitle, "Should we expand? (Yes)");
 });

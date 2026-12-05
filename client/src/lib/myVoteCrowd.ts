@@ -4,6 +4,8 @@
  * (no crowdPercent, no slug) keeps today's card.
  */
 
+import { getSentimentPollChoiceLabel } from "@shared/lib/sentiment-poll-choice";
+
 export interface MyVoteLinkFields {
   voteType: string;
   detail?: string | null;
@@ -19,17 +21,15 @@ function roundedPercent(value: number | null | undefined): number | null {
   return Math.max(0, Math.min(100, Math.round(value)));
 }
 
-/** "61% chose Cats", "You and 40% agreed", or null when the API has no share. */
+/** "61% chose Cats", "You and 40% said yes", or null when the API has no share. */
 export function myVoteCrowdCopy(vote: MyVoteLinkFields): string | null {
   const percent = roundedPercent(vote.crowdPercent);
   if (percent == null) return null;
   const label = (vote.choiceLabel ?? "").trim();
 
   if (vote.voteType === "trending_poll") {
-    const choice = label.toLowerCase();
-    if (choice === "agree") return `You and ${percent}% agreed`;
-    if (choice === "disagree") return `You and ${percent}% disagreed`;
-    if (choice === "neutral") return `You and ${percent}% were neutral`;
+    const line = sentimentPollCrowdLine(label, percent);
+    if (line) return line;
   }
 
   if (vote.voteType === "overall_rating") {
@@ -41,6 +41,22 @@ export function myVoteCrowdCopy(vote: MyVoteLinkFields): string | null {
   }
 
   if (label.length > 0) return `${percent}% chose ${label}`;
+  return null;
+}
+
+/**
+ * Past sentiment-poll votes. choiceLabel is the display word the API
+ * already mapped; older payloads still send Agree / Neutral / Disagree.
+ * Either form renders with the current labels.
+ */
+function sentimentPollCrowdLine(label: string, percent: number): string | null {
+  const choice = label.toLowerCase();
+  const yes = getSentimentPollChoiceLabel("agree").toLowerCase();
+  const unsure = getSentimentPollChoiceLabel("neutral").toLowerCase();
+  const no = getSentimentPollChoiceLabel("disagree").toLowerCase();
+  if (choice === yes || choice === "agree") return `You and ${percent}% said ${yes}`;
+  if (choice === no || choice === "disagree") return `You and ${percent}% said ${no}`;
+  if (choice === unsure || choice === "neutral") return `You and ${percent}% said ${unsure}`;
   return null;
 }
 
