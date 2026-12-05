@@ -28,7 +28,7 @@ export interface VoteChipLinkCue {
   section: string;
   kind: VoteFeedKind;
   chipLabel: string;
-  /** Chip label, then the section name. "Agree? = Sentiment Polls". */
+  /** Chip label, then the section name. "Yes or No? = Sentiment Polls". */
   text: string;
 }
 
@@ -104,15 +104,61 @@ export function claimVoteChipLinkCue(
 }
 
 /**
- * Conservative width of the pill label at 11px. 0.56em is wider than the
- * average VoxGlyph/Inter glyph for this copy, so a pass still fits.
+ * Inter regular advances at 11px, rounded up to 0.01em, for the letters in
+ * the four cue lines. A flat 0.56em treated "Yes or No?" like a row of wide
+ * capitals. Unknown characters use 0.95em so a wide new label fails closed.
  */
+const CUE_EM: Record<string, number> = {
+  " ": 0.29,
+  "-": 0.47,
+  "=": 0.66,
+  "?": 0.51,
+  A: 0.68,
+  H: 0.75,
+  M: 0.89,
+  N: 0.76,
+  O: 0.77,
+  P: 0.64,
+  R: 0.64,
+  S: 0.64,
+  Y: 0.67,
+  a: 0.57,
+  c: 0.56,
+  d: 0.63,
+  e: 0.59,
+  g: 0.61,
+  h: 0.6,
+  i: 0.24,
+  k: 0.55,
+  l: 0.24,
+  m: 0.87,
+  n: 0.59,
+  o: 0.6,
+  p: 0.61,
+  r: 0.38,
+  s: 0.53,
+  t: 0.37,
+  u: 0.59,
+  v: 0.56,
+};
+
+const CUE_FONT_PX = 11;
+/** Tailwind tracking-tight on the cue label. */
+const CUE_TRACKING_EM = -0.025;
+/** Headroom from regular to medium. */
+const CUE_MEDIUM_SCALE = 1.04;
+const CUE_UNKNOWN_EM = 0.95;
+
+/** Label width at 11px with tracking-tight. A pass still fits the 320px pill. */
 export function voteChipLinkCueLabelWidthPx(text: string): number {
-  return Math.ceil(text.length * 11 * 0.56);
+  let em = 0;
+  for (const ch of text) em += CUE_EM[ch] ?? CUE_UNKNOWN_EM;
+  const gaps = Math.max(0, text.length - 1);
+  return Math.ceil((em + gaps * CUE_TRACKING_EM) * CUE_FONT_PX * CUE_MEDIUM_SCALE);
 }
 
-/** Icon, gap, and horizontal padding around the label. */
-export const VOTE_CHIP_CUE_CHROME_PX = 28;
+/** Icon, gap, horizontal padding, and the 1px border around the label. */
+export const VOTE_CHIP_CUE_CHROME_PX = 30;
 
 export function voteChipLinkCueFitsNarrowViewport(text: string, viewport = 320): boolean {
   const budget = VOTE_CHIP_CUE_NARROW_BUDGET_PX + (viewport - 320);

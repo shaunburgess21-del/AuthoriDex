@@ -57,7 +57,7 @@ test("keeps Yes green and No red, and themes Not sure", () => {
   assert.equal(light.includes("--sentiment-choice-neutral: 0 0% 100%"), false);
 });
 
-test("option list phrase follows the label map and does not rename Agree?", () => {
+test("option list phrase follows the label map and leaves the section chip alone", () => {
   assert.equal(sentimentPollOptionsPhrase(), "Yes, Not sure, or No");
   assert.equal(
     mapLegacySentimentPollOptionsPhrase(LEGACY_SENTIMENT_POLL_OPTIONS_PHRASE),
@@ -73,7 +73,11 @@ test("option list phrase follows the label map and does not rename Agree?", () =
     mapLegacySentimentPollOptionsPhrase("Agree? = Sentiment Polls"),
     "Agree? = Sentiment Polls",
   );
-  assert.equal(VOTE_SECTION_CUE_LABELS["Sentiment Polls"], "Agree?");
+  assert.equal(
+    mapLegacySentimentPollOptionsPhrase("Yes or No? = Sentiment Polls"),
+    "Yes or No? = Sentiment Polls",
+  );
+  assert.equal(VOTE_SECTION_CUE_LABELS["Sentiment Polls"], "Yes or No?");
 });
 
 test("past votes render the new labels from both current and legacy display words", () => {
@@ -155,7 +159,7 @@ test("sentiment crowd line uses the display label and matchups keep agreed", () 
   assert.equal(matchup?.text, "Only 22% agreed with you");
 });
 
-test("poll screen-reader split uses Yes / Not sure / No and leaves OG copy", () => {
+test("poll screen-reader split and OG description use Yes / Not sure / No", () => {
   const input = {
     subjectText: "Was it worth it?",
     agreePercent: 61,
@@ -173,7 +177,11 @@ test("poll screen-reader split uses Yes / Not sure / No and leaves OG copy", () 
   );
   assert.equal(
     sentimentDocumentDescription(input),
-    "Was it worth it? Agree 61% · Neutral 9% · Disagree 30%.",
+    "Was it worth it? Yes 61% · Not sure 9% · No 30%.",
+  );
+  assert.equal(
+    sentimentDocumentDescription({ subjectText: "Was it worth it?", totalVotes: 0 }),
+    "Was it worth it?",
   );
 });
 
@@ -185,8 +193,17 @@ test("voice-balance chart and poll detail wire the display labels", () => {
   assert.match(votes, /label: getSentimentPollChoiceLabel\("agree"\)/);
   assert.match(votes, /label: getSentimentPollChoiceLabel\("disagree"\)/);
   assert.match(votes, /label: getSentimentPollChoiceLabel\("neutral"\)/);
+  assert.match(votes, /How often you say Yes, No, or Not sure/);
+  assert.equal(votes.includes("cheer, challenge, or stay neutral"), false);
   assert.equal(votes.includes('label: "Agree"'), false);
   assert.equal(votes.includes('label: "Disagree"'), false);
+
+  const insights = readFileSync(
+    new URL("../client/src/components/insights/VoteTab.tsx", import.meta.url),
+    "utf8",
+  );
+  assert.match(insights, /Sentiment polls with the closest Yes-vs-No split\./);
+  assert.equal(insights.includes("agree-vs-disagree"), false);
 
   const poll = readFileSync(
     new URL("../client/src/pages/PollDetailPage.tsx", import.meta.url),

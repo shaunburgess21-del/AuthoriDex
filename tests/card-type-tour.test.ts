@@ -150,7 +150,7 @@ describe("card type tour steps", () => {
 
   it("keeps the vote copy specific to each card", () => {
     const vote = (kind: CardTypeTourKind) => cardTypeTourSteps(kind)[0];
-    assert.equal(vote("sentiment").title, "Agree?");
+    assert.equal(vote("sentiment").title, "Yes or No?");
     assert.match(vote("sentiment").body, /Yes, Not sure, or No/);
     assert.equal(vote("matchup").title, "Head-to-head");
     assert.match(vote("matchup").body, /VS/);

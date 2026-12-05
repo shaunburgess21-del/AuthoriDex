@@ -35,7 +35,7 @@ export function sentimentPollOptionsPhrase(): string {
 
 /**
  * Rewrite the old three-way list inside user-facing copy.
- * Leaves every other word alone, including the "Agree?" section chip.
+ * Leaves every other word alone, including the "Yes or No?" section chip.
  */
 export function mapLegacySentimentPollOptionsPhrase(text: string): string {
   if (!text.includes(LEGACY_SENTIMENT_POLL_OPTIONS_PHRASE)) return text;
@@ -87,7 +87,7 @@ export function getSentimentPollChoiceColor(choice: string | null | undefined): 
   return "#FFFFFF";
 }
 
-/** "Yes 61% · Not sure 9% · No 30%" for on-page screen readers. Not used by OG. */
+/** "Yes 61% · Not sure 9% · No 30%" for screen readers and the share-card description. */
 export function sentimentPollResultsSpokenSplit(input: {
   agreePercent: number;
   neutralPercent: number;

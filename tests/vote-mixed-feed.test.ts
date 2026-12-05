@@ -478,9 +478,11 @@ describe("vote hub chip keys", () => {
 
   it("maps those keys to the cue words without renaming the keys", () => {
     assert.equal(VOTE_SECTION_CUE_LABELS.Matchups, "Head-to-head");
-    assert.equal(VOTE_SECTION_CUE_LABELS["Sentiment Polls"], "Agree?");
+    assert.equal(VOTE_SECTION_CUE_LABELS["Sentiment Polls"], "Yes or No?");
+    assert.equal(VOTE_FEED_CUE_LABELS.sentiment, "Yes or No?");
     assert.equal(VOTE_SECTION_CUE_LABELS["Opinion Polls"], "Pick one");
     assert.equal(VOTE_SECTION_CUE_LABELS["Overall Rating"], "Rate");
+    assert.deepEqual(Object.keys(VOTE_FEED_CUE_LABELS), ["matchup", "sentiment", "opinion", "rating"]);
     assert.equal(VOTE_FEED_CUE_LABELS.matchup, VOTE_SECTION_CUE_LABELS.Matchups);
     assert.equal(VOTE_SECTION_CUE_LABELS.All, undefined);
     assert.equal(VOTE_SECTION_CUE_LABELS["Induction Queue"], undefined);

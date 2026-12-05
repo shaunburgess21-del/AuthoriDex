@@ -74,6 +74,8 @@ test("injectOgDocument gives the shell a unique title, canonical, png image, and
   assert.match(html, /<title>Seal Team 6 vs Delta Force: Top tier one team\? \| VoxDex<\/title>/);
   assert.match(html, /rel="canonical" href="https:\/\/voxdex.com\/vote\/matchups\/seal-team-6-vs-delta-force"/);
   assert.match(html, /property="og:image" content="https:\/\/voxdex.com\/api\/og\/vote\/matchups\/seal-team-6-vs-delta-force\.png\?v=12"/);
+  assert.match(html, /property="og:image:secure_url" content="https:\/\/voxdex.com\/api\/og\/vote\/matchups\/seal-team-6-vs-delta-force\.png\?v=12"/);
+  assert.match(html, /name="twitter:image" content="https:\/\/voxdex.com\/api\/og\/vote\/matchups\/seal-team-6-vs-delta-force\.png\?v=12"/);
   assert.match(html, /property="og:image:type" content="image\/png"/);
   assert.match(html, /name="twitter:card" content="summary_large_image"/);
   assert.match(html, /name="twitter:title" content="Seal Team 6 vs Delta Force: Top tier one team\? \| VoxDex"/);

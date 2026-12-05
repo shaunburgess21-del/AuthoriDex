@@ -17,7 +17,7 @@ import {
   ammPriceSnapshots,
 } from "@shared/schema";
 import { matchupDocumentDescription, matchupDocumentTitle, matchupOgImagePath } from "@shared/matchup-og";
-import { buildOgJsonLd, ogJsonLdScript } from "@shared/og-document";
+import { buildOgJsonLd, ogJsonLdScript, shareImageMetaHtml } from "@shared/og-document";
 import { sentimentPollOgImagePath } from "@shared/sentiment-poll-og";
 import { opinionPollOgImagePath } from "@shared/opinion-poll-og";
 import { personOgImagePath } from "@shared/person-og";
@@ -104,22 +104,18 @@ export function renderOgHtml(p: OgPagePayload): string {
   const d = escapeHtml(p.description);
   const url = escapeHtml(p.canonicalUrl);
   const site = escapeHtml(p.twitterSite ?? "@voxdex");
-  const imageBlock = p.imageUrl
+  const imageUrl = p.imageUrl;
+  const imageBlock = imageUrl
     ? (() => {
-        const img = escapeHtml(p.imageUrl);
         const imageTypeMeta = p.imageType
           ? `\n    <meta property="og:image:type" content="${escapeHtml(p.imageType)}" />`
           : "";
-        const secureImageMeta = p.imageUrl!.startsWith("https://")
-          ? `\n    <meta property="og:image:secure_url" content="${img}" />`
-          : "";
         return `
-    <meta property="og:image" content="${img}" />${imageTypeMeta}${secureImageMeta}
+    ${shareImageMetaHtml(imageUrl)}${imageTypeMeta}
     <meta property="og:image:width" content="${OG_WIDTH}" />
     <meta property="og:image:height" content="${OG_HEIGHT}" />
 
-    <meta name="twitter:card" content="summary_large_image" />
-    <meta name="twitter:image" content="${img}" />`;
+    <meta name="twitter:card" content="summary_large_image" />`;
       })()
     : `
     <meta name="twitter:card" content="summary" />`;

@@ -29,7 +29,7 @@ describe("vote card type header", () => {
     assert.equal(header.includes("flex-1 justify-center"), false);
   });
 
-  it("puts Head-to-head on the same centred header as Agree?, Pick one, and Rate", () => {
+  it("puts Head-to-head on the same centred header as Yes or No?, Pick one, and Rate", () => {
     assert.match(versus, /<VoteCardHeader[\s\S]*kind="matchup"/);
     assert.match(discourse, /kind=\{showTypeCue \? "sentiment" : null\}/);
     assert.match(opinion, /kind=\{showTypeCue \? "opinion" : null\}/);
@@ -51,7 +51,7 @@ describe("vote card type header", () => {
     assert.equal(cueBranch.includes("absolute"), false);
   });
 
-  it("does not draw a divider between the Agree? crowd line and the footer", () => {
+  it("does not draw a divider between the sentiment crowd line and the footer", () => {
     const openingDivAfter = (source: string, marker: string) => {
       const at = source.indexOf(marker);
       const start = source.indexOf("<div", at);
