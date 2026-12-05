@@ -151,7 +151,7 @@ test("sentiment crowd line uses the display label and matchups keep agreed", () 
   assert.equal(matchup?.text, "Only 22% agreed with you");
 });
 
-test("poll screen-reader split uses Yes / Not sure / No and leaves OG copy", () => {
+test("poll screen-reader split and OG description use Yes / Not sure / No", () => {
   const input = {
     subjectText: "Was it worth it?",
     agreePercent: 61,
@@ -169,7 +169,11 @@ test("poll screen-reader split uses Yes / Not sure / No and leaves OG copy", () 
   );
   assert.equal(
     sentimentDocumentDescription(input),
-    "Was it worth it? Agree 61% · Neutral 9% · Disagree 30%.",
+    "Was it worth it? Yes 61% · Not sure 9% · No 30%.",
+  );
+  assert.equal(
+    sentimentDocumentDescription({ subjectText: "Was it worth it?", totalVotes: 0 }),
+    "Was it worth it?",
   );
 });
 

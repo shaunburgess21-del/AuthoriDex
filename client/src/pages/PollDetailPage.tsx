@@ -268,9 +268,9 @@ export default function PollDetailPage() {
     void sharePage(shareTitle, { surface: "poll" });
   };
 
-  // Dynamic <title> + document description. OG/Twitter stay on
-  // sentimentDocumentDescription so the share preview is unchanged.
-  // The screen-reader description uses the Yes / Not sure / No labels.
+  // Dynamic <title> + document description. Screen readers and the
+  // OG/Twitter card both use Yes / Not sure / No. The share card reads
+  // sentimentDocumentDescription; the tab announcement reads the screen-reader copy.
   const descriptionInput = poll
     ? {
         subjectText: poll.subjectText,

@@ -1,4 +1,9 @@
 import sharp from "sharp";
+import {
+  getSentimentPollChoiceColor,
+  getSentimentPollChoiceLabel,
+  type SentimentPollChoice,
+} from "@shared/lib/sentiment-poll-choice";
 import type { SentimentPollOgContext } from "./sentiment-poll-og-context";
 import { encodeOgPng } from "./og-png";
 import { glyphExtentBelowBaseline, measureOutlinedTextWidth, textPath } from "./og-svg-text-paths";
@@ -33,32 +38,48 @@ const VOTE_LABEL_WEIGHT = 600;
 
 /** Exported for tests — vote pill row geometry. */
 export function getSentimentPollVotePillLayout() {
-  return { VOTE_PILL_Y, VOTE_PILL_H, VOTE_PILL_BOTTOM_Y, HEADLINE_BOTTOM_Y };
+  const rowWidth = OG_WIDTH - VOTE_PILL_MARGIN_X * 2;
+  const pillW = (rowWidth - VOTE_PILL_GAP * 2) / 3;
+  return { VOTE_PILL_Y, VOTE_PILL_H, VOTE_PILL_BOTTOM_Y, HEADLINE_BOTTOM_Y, pillW };
 }
 
-const VOTE_CHOICES = [
-  {
-    label: "Agree",
-    fill: "#00C853",
-    fillOpacity: 0.12,
-    strokeOpacity: 0.55,
-    textFill: "#00C853",
-  },
-  {
-    label: "Neutral",
-    fill: "#ffffff",
-    fillOpacity: 0.08,
-    strokeOpacity: 0.4,
-    textFill: "#ffffff",
-  },
-  {
-    label: "Disagree",
-    fill: "#FF0000",
-    fillOpacity: 0.12,
-    strokeOpacity: 0.55,
-    textFill: "#FF0000",
-  },
-] as const;
+/** Opacities stay on the option. The colour itself comes from the label helper. */
+const VOTE_PILL_OPACITY: Record<
+  SentimentPollChoice,
+  { fillOpacity: number; strokeOpacity: number }
+> = {
+  agree: { fillOpacity: 0.12, strokeOpacity: 0.55 },
+  neutral: { fillOpacity: 0.08, strokeOpacity: 0.4 },
+  disagree: { fillOpacity: 0.12, strokeOpacity: 0.55 },
+};
+
+type VotePill = {
+  key: SentimentPollChoice;
+  label: string;
+  fill: string;
+  fillOpacity: number;
+  strokeOpacity: number;
+  textFill: string;
+};
+
+function votePill(key: SentimentPollChoice): VotePill {
+  const color = getSentimentPollChoiceColor(key);
+  const opacity = VOTE_PILL_OPACITY[key];
+  return {
+    key,
+    label: getSentimentPollChoiceLabel(key),
+    fill: color,
+    fillOpacity: opacity.fillOpacity,
+    strokeOpacity: opacity.strokeOpacity,
+    textFill: color,
+  };
+}
+
+const VOTE_CHOICES: readonly VotePill[] = [
+  votePill("agree"),
+  votePill("neutral"),
+  votePill("disagree"),
+];
 
 function truncate(value: string, max: number): string {
   if (value.length <= max) return value;
@@ -79,9 +100,9 @@ export function getSentimentPollPillLabels(ctx: SentimentPollOgContext): string[
   return VOTE_CHOICES.map((choice) => {
     if (!results) return choice.label;
     const pct =
-      choice.label === "Agree"
+      choice.key === "agree"
         ? results.agreePercent
-        : choice.label === "Neutral"
+        : choice.key === "neutral"
           ? results.neutralPercent
           : results.disagreePercent;
     return `${choice.label} ${pct}%`;

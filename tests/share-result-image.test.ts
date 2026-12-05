@@ -2,6 +2,7 @@ import test from "node:test";
 import assert from "node:assert/strict";
 
 import { toast } from "sonner";
+import { sentimentPollOgImagePath } from "@shared/sentiment-poll-og";
 import {
   prefetchShareImage,
   registerShareReferralCodeReader,
@@ -125,11 +126,12 @@ test("shareResultImage sends the png when the device can share files", async () 
   }) as typeof fetch;
 
   try {
-    const warmed = await prefetchShareImage("/api/og/vote/polls/jensen.png?v=5");
+    const imagePath = sentimentPollOgImagePath("jensen");
+    const warmed = await prefetchShareImage(imagePath);
     assert.ok(warmed);
     await shareResultImage({
       title: "The firing of Jensen Huang | VoxDex",
-      imagePath: "/api/og/vote/polls/jensen.png?v=5",
+      imagePath,
       surface: "poll",
       url: "https://voxdex.com/polls/jensen?sharer=user-1",
     });

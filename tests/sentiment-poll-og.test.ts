@@ -3,6 +3,7 @@ import assert from "node:assert/strict";
 
 import {
   SENTIMENT_POLL_OG_IMAGE_VERSION,
+  sentimentDocumentDescription,
   sentimentPollOgImagePath,
 } from "@shared/sentiment-poll-og";
 import { sentimentPollOgDescription } from "../server/services/sentiment-poll-og-meta";
@@ -18,14 +19,72 @@ import {
   renderSentimentPollOgImage,
   renderSentimentPollOgImageJpeg,
 } from "../server/services/sentiment-poll-og-image";
-import { assertOgPathFontsLoaded } from "../server/services/og-svg-text-paths";
+import { getSentimentPollChoiceColor } from "@shared/lib/sentiment-poll-choice";
+import { injectOgDocument, shareImageMetaHtml, shareImageMetaTags } from "@shared/og-document";
+import { documentShareImageTags } from "../client/src/hooks/useDocumentMeta";
+import { assertOgPathFontsLoaded, measureOutlinedTextWidth } from "../server/services/og-svg-text-paths";
 
-test("sentimentPollOgImagePath uses shared cache version v5 png", () => {
-  assert.equal(SENTIMENT_POLL_OG_IMAGE_VERSION, "5");
+test("sentimentPollOgImagePath uses shared cache version v6 png", () => {
+  assert.equal(SENTIMENT_POLL_OG_IMAGE_VERSION, "6");
   assert.equal(
     sentimentPollOgImagePath("elon-musk-ai"),
-    "/api/og/vote/polls/elon-musk-ai.png?v=5",
+    "/api/og/vote/polls/elon-musk-ai.png?v=6",
   );
+});
+
+test("og:image, twitter:image, and og:image:secure_url share the v6 url", () => {
+  const path = sentimentPollOgImagePath("the-book-is-usually-better-than-the-movie");
+  const absolute = `https://voxdex.com${path}`;
+  const tags = shareImageMetaTags(absolute);
+  const contents = tags.map((tag) => tag.content);
+  assert.deepEqual(
+    tags.map((tag) => tag.key),
+    ["og:image", "twitter:image", "og:image:secure_url"],
+  );
+  assert.equal(new Set(contents).size, 1);
+  assert.equal(contents[0], absolute);
+  assert.equal(absolute.includes("?v=5"), false);
+
+  const html = shareImageMetaHtml(absolute);
+  for (const tag of tags) {
+    assert.ok(
+      html.includes(`${tag.attr}="${tag.key}" content="${tag.content}"`),
+      html,
+    );
+  }
+  assert.equal(html.includes("?v=5"), false);
+
+  const previewUrl = `https://preview.example${path}`;
+  const clientTags = documentShareImageTags(path, "https://preview.example");
+  assert.deepEqual(clientTags.map((tag) => tag.content), [
+    previewUrl,
+    previewUrl,
+    previewUrl,
+  ]);
+
+  const local = documentShareImageTags(path, "http://localhost:5000");
+  assert.equal(local.some((tag) => tag.key === "og:image:secure_url"), false);
+  assert.ok(local.every((tag) => tag.content.includes("?v=6")));
+
+  const stale = `<html><head>
+    <meta property="og:image" content="https://voxdex.com${path.replace("v=6", "v=5")}" />
+    <meta property="og:image:secure_url" content="https://voxdex.com${path.replace("v=6", "v=5")}" />
+    <meta name="twitter:image" content="https://voxdex.com${path.replace("v=6", "v=5")}" />
+  </head><body></body></html>`;
+  const injected = injectOgDocument(stale, {
+    title: "Is the book usually better than the movie? | VoxDex",
+    description: "Yes 61% · Not sure 9% · No 30%.",
+    canonicalUrl: "https://voxdex.com/polls/the-book-is-usually-better-than-the-movie",
+    imageUrl: absolute,
+    imageType: "image/png",
+  });
+  assert.equal((injected.match(/og:image:secure_url/g) ?? []).length, 1);
+  assert.equal((injected.match(/property="og:image" content=/g) ?? []).length, 1);
+  assert.equal((injected.match(/name="twitter:image"/g) ?? []).length, 1);
+  assert.equal(injected.includes("?v=5"), false);
+  assert.ok(injected.includes(`property="og:image:secure_url" content="${absolute}"`));
+  assert.ok(injected.includes(`property="og:image" content="${absolute}"`));
+  assert.ok(injected.includes(`name="twitter:image" content="${absolute}"`));
 });
 
 test("sentimentPollOgDescription prefers subjectText", () => {
@@ -70,18 +129,51 @@ const PLACEHOLDER_CTX = {
   imageUrl: null,
 };
 
-test("sentiment poll pills show the live split when votes exist", () => {
+test("sentiment poll pills show Yes / Not sure / No with the live split", () => {
   assert.deepEqual(getSentimentPollPillLabels(PLACEHOLDER_CTX), [
-    "Agree",
-    "Neutral",
-    "Disagree",
+    "Yes",
+    "Not sure",
+    "No",
   ]);
   assert.deepEqual(
     getSentimentPollPillLabels({
       ...PLACEHOLDER_CTX,
       results: { agreePercent: 61, neutralPercent: 9, disagreePercent: 30 },
     }),
-    ["Agree 61%", "Neutral 9%", "Disagree 30%"],
+    ["Yes 61%", "Not sure 9%", "No 30%"],
+  );
+});
+
+test("sentimentPollOgDescription uses the shared Yes / Not sure / No split", () => {
+  assert.equal(
+    sentimentPollOgDescription({
+      ...PLACEHOLDER_CTX,
+      visibleCountries: [],
+      results: { agreePercent: 61, neutralPercent: 9, disagreePercent: 30 },
+    }),
+    "Share your view on national climate policy. Yes 61% · Not sure 9% · No 30%.",
+  );
+  assert.equal(
+    sentimentDocumentDescription({
+      subjectText: "Share your view on national climate policy.",
+      agreePercent: 61,
+      neutralPercent: 9,
+      disagreePercent: 30,
+      totalVotes: 40,
+    }),
+    "Share your view on national climate policy. Yes 61% · Not sure 9% · No 30%.",
+  );
+});
+
+test("Not sure percent label fits inside the vote pill", () => {
+  const { pillW } = getSentimentPollVotePillLayout();
+  const label = "Not sure 100%";
+  const at28 = measureOutlinedTextWidth(label, 28, 600);
+  const fontSize = at28 > pillW - 20 ? 22 : 28;
+  const width = measureOutlinedTextWidth(label, fontSize, 600);
+  assert.ok(
+    width <= pillW - 20,
+    `${label} is ${width.toFixed(1)}px in a ${pillW.toFixed(1)}px pill`,
   );
 });
 
@@ -96,6 +188,12 @@ test("buildSentimentPollOverlaySvg uses path outlines only", () => {
   assert.ok(!svg.includes("<text"));
   assert.ok(!svg.includes("font-family"));
   assert.equal(labels.headline, PLACEHOLDER_CTX.headline);
+  assert.ok(svg.includes(`fill="${getSentimentPollChoiceColor("agree")}"`));
+  assert.ok(svg.includes(`fill="${getSentimentPollChoiceColor("neutral")}"`));
+  assert.ok(svg.includes(`fill="${getSentimentPollChoiceColor("disagree")}"`));
+  assert.equal(svg.includes("Agree"), false);
+  assert.equal(svg.includes("Neutral"), false);
+  assert.equal(svg.includes("Disagree"), false);
   const pathCount = (svg.match(/<path/g) ?? []).length;
   assert.ok(pathCount >= 6, `expected >=6 path elements, got ${pathCount}`);
 
@@ -150,6 +248,28 @@ async function nearWhiteFraction(
   return nearWhite / pixels;
 }
 
+async function redAccentFraction(
+  jpeg: Buffer,
+  region: { left: number; top: number; width: number; height: number },
+): Promise<number> {
+  const sharp = (await import("sharp")).default;
+  const { data, info } = await sharp(jpeg)
+    .extract(region)
+    .raw()
+    .toBuffer({ resolveWithObject: true });
+  const channels = info.channels ?? 3;
+  const pixels = info.width * info.height;
+  let red = 0;
+  for (let i = 0; i < pixels; i++) {
+    const idx = i * channels;
+    const r = data[idx]!;
+    const g = data[idx + 1] ?? r;
+    const b = data[idx + 2] ?? r;
+    if (r > 140 && r > g + 40 && r > b + 40) red++;
+  }
+  return red / pixels;
+}
+
 async function greenAccentFraction(
   jpeg: Buffer,
   region: { left: number; top: number; width: number; height: number },
@@ -186,22 +306,16 @@ test("renderSentimentPollOgImageJpeg headline band has visible text", async () =
   );
 });
 
-test("renderSentimentPollOgImageJpeg vote pill row has visible text", async () => {
-  const jpeg = await renderSentimentPollOgImageJpeg(PLACEHOLDER_CTX);
-  const greenFrac = await greenAccentFraction(jpeg, {
-    left: 48,
-    top: 510,
-    width: 360,
-    height: 110,
+test("renderSentimentPollOgImageJpeg vote pills stay green, white, and red", async () => {
+  const jpeg = await renderSentimentPollOgImageJpeg({
+    ...PLACEHOLDER_CTX,
+    results: { agreePercent: 61, neutralPercent: 9, disagreePercent: 30 },
   });
-  const whiteFrac = await nearWhiteFraction(jpeg, {
-    left: 400,
-    top: 510,
-    width: 360,
-    height: 110,
-  });
-  assert.ok(
-    greenFrac > 0.003 || whiteFrac > 0.003,
-    `vote pills green ${greenFrac.toFixed(3)} white ${whiteFrac.toFixed(3)} too low`,
-  );
+  const band = { top: 510, height: 110 } as const;
+  const greenFrac = await greenAccentFraction(jpeg, { left: 48, width: 340, ...band });
+  const whiteFrac = await nearWhiteFraction(jpeg, { left: 430, width: 340, ...band });
+  const redFrac = await redAccentFraction(jpeg, { left: 810, width: 340, ...band });
+  assert.ok(greenFrac > 0.003, `Yes pill green ${greenFrac.toFixed(3)} too low`);
+  assert.ok(whiteFrac > 0.003, `Not sure pill white ${whiteFrac.toFixed(3)} too low`);
+  assert.ok(redFrac > 0.003, `No pill red ${redFrac.toFixed(3)} too low`);
 });
