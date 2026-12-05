@@ -48,8 +48,14 @@ export function mapLegacySentimentPollOptionsPhrase(text: string): string {
  * The channels live on --sentiment-choice-neutral in client/src/index.css
  * so every inline style and `text-sentiment-neutral` class follows the theme.
  * Yes stays #00C853 and No stays #FF0000 in both themes.
+ *
+ * Share-card SVG has no stylesheet, so it paints SENTIMENT_POLL_NEUTRAL_ON_DARK
+ * (the same white the token resolves to in dark mode).
  */
 export const SENTIMENT_POLL_NEUTRAL_COLOR = "hsl(var(--sentiment-choice-neutral))";
+
+/** Not sure on a dark surface that cannot read the theme token. */
+export const SENTIMENT_POLL_NEUTRAL_ON_DARK = "#FFFFFF";
 
 export const SENTIMENT_POLL_CHOICE_COLOR: Record<SentimentPollChoice, string> = {
   agree: "#00C853",

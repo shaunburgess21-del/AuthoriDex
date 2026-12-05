@@ -19,7 +19,10 @@ import {
   renderSentimentPollOgImage,
   renderSentimentPollOgImageJpeg,
 } from "../server/services/sentiment-poll-og-image";
-import { getSentimentPollChoiceColor } from "@shared/lib/sentiment-poll-choice";
+import {
+  getSentimentPollChoiceColor,
+  SENTIMENT_POLL_NEUTRAL_ON_DARK,
+} from "@shared/lib/sentiment-poll-choice";
 import { injectOgDocument, shareImageMetaHtml, shareImageMetaTags } from "@shared/og-document";
 import { documentShareImageTags } from "../client/src/hooks/useDocumentMeta";
 import { assertOgPathFontsLoaded, measureOutlinedTextWidth } from "../server/services/og-svg-text-paths";
@@ -189,7 +192,8 @@ test("buildSentimentPollOverlaySvg uses path outlines only", () => {
   assert.ok(!svg.includes("font-family"));
   assert.equal(labels.headline, PLACEHOLDER_CTX.headline);
   assert.ok(svg.includes(`fill="${getSentimentPollChoiceColor("agree")}"`));
-  assert.ok(svg.includes(`fill="${getSentimentPollChoiceColor("neutral")}"`));
+  assert.ok(svg.includes(`fill="${SENTIMENT_POLL_NEUTRAL_ON_DARK}"`));
+  assert.equal(svg.includes("hsl(var(--sentiment-choice-neutral))"), false);
   assert.ok(svg.includes(`fill="${getSentimentPollChoiceColor("disagree")}"`));
   assert.equal(svg.includes("Agree"), false);
   assert.equal(svg.includes("Neutral"), false);

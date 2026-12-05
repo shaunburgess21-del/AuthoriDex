@@ -2,6 +2,7 @@ import sharp from "sharp";
 import {
   getSentimentPollChoiceColor,
   getSentimentPollChoiceLabel,
+  SENTIMENT_POLL_NEUTRAL_ON_DARK,
   type SentimentPollChoice,
 } from "@shared/lib/sentiment-poll-choice";
 import type { SentimentPollOgContext } from "./sentiment-poll-og-context";
@@ -43,7 +44,7 @@ export function getSentimentPollVotePillLayout() {
   return { VOTE_PILL_Y, VOTE_PILL_H, VOTE_PILL_BOTTOM_Y, HEADLINE_BOTTOM_Y, pillW };
 }
 
-/** Opacities stay on the option. The colour itself comes from the label helper. */
+/** Opacities stay on the option. Yes and No use the label helper. Not sure is the dark-surface white, because this SVG has no theme stylesheet. */
 const VOTE_PILL_OPACITY: Record<
   SentimentPollChoice,
   { fillOpacity: number; strokeOpacity: number }
@@ -63,7 +64,8 @@ type VotePill = {
 };
 
 function votePill(key: SentimentPollChoice): VotePill {
-  const color = getSentimentPollChoiceColor(key);
+  const color =
+    key === "neutral" ? SENTIMENT_POLL_NEUTRAL_ON_DARK : getSentimentPollChoiceColor(key);
   const opacity = VOTE_PILL_OPACITY[key];
   return {
     key,
