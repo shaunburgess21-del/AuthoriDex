@@ -444,7 +444,7 @@ export default function PollDetailPage() {
               <button
                 onClick={(e) => { e.stopPropagation(); handleVote("neutral"); }}
                 disabled={voteButtonsDisabled}
-                className={`w-full flex items-center justify-center gap-3 px-4 py-3.5 md:py-2.5 rounded-md bg-white/5 border border-white/40 text-white text-sm font-medium transition-all duration-300 hover:border-white/80 hover:bg-white/15 ${voteButtonsDisabled ? "opacity-60 cursor-not-allowed" : "cursor-pointer"}`}
+                className={`w-full flex items-center justify-center gap-3 px-4 py-3.5 md:py-2.5 rounded-md bg-sentiment-neutral/5 border border-sentiment-neutral/40 text-sentiment-neutral text-sm font-medium transition-all duration-300 hover:border-sentiment-neutral/80 hover:bg-sentiment-neutral/15 ${voteButtonsDisabled ? "opacity-60 cursor-not-allowed" : "cursor-pointer"}`}
                 data-testid="button-vote-neutral"
               >
                 <Minus className="h-4 w-4 shrink-0" />

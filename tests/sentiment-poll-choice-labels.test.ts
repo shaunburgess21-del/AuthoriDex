@@ -10,6 +10,7 @@ import {
   LEGACY_SENTIMENT_POLL_OPTIONS_PHRASE,
   SENTIMENT_POLL_CHOICES,
   SENTIMENT_POLL_CHOICE_COLOR,
+  SENTIMENT_POLL_NEUTRAL_COLOR,
   getSentimentPollChoiceColor,
   getSentimentPollChoiceLabel,
   mapLegacySentimentPollOptionsPhrase,
@@ -39,14 +40,21 @@ test("maps stored sentiment choices to Yes / Not sure / No", () => {
   assert.equal(getSentimentPollChoiceLabel(""), "");
 });
 
-test("keeps each option on its existing colour", () => {
+test("keeps Yes green and No red, and themes Not sure", () => {
   assert.equal(SENTIMENT_POLL_CHOICE_COLOR.agree, "#00C853");
-  assert.equal(SENTIMENT_POLL_CHOICE_COLOR.neutral, "#FFFFFF");
   assert.equal(SENTIMENT_POLL_CHOICE_COLOR.disagree, "#FF0000");
+  assert.equal(SENTIMENT_POLL_CHOICE_COLOR.neutral, SENTIMENT_POLL_NEUTRAL_COLOR);
   assert.equal(getSentimentPollChoiceColor("agree"), "#00C853");
-  assert.equal(getSentimentPollChoiceColor("neutral"), "#FFFFFF");
   assert.equal(getSentimentPollChoiceColor("disagree"), "#FF0000");
+  assert.equal(getSentimentPollChoiceColor("neutral"), "hsl(var(--sentiment-choice-neutral))");
   assert.equal(getSentimentPollChoiceColor("support"), "#00C853");
+
+  const css = readFileSync(new URL("../client/src/index.css", import.meta.url), "utf8");
+  const light = css.slice(0, css.indexOf(".dark {"));
+  const dark = css.slice(css.indexOf(".dark {"));
+  assert.match(light, /--sentiment-choice-neutral:\s*215 19\.3% 34\.5%/);
+  assert.match(dark, /--sentiment-choice-neutral:\s*0 0% 100%/);
+  assert.equal(light.includes("--sentiment-choice-neutral: 0 0% 100%"), false);
 });
 
 test("option list phrase follows the label map and does not rename Agree?", () => {
@@ -189,6 +197,14 @@ test("voice-balance chart and poll detail wire the display labels", () => {
   assert.match(poll, /socialDescription:/);
   assert.match(poll, /sentimentCrowdLine/);
   assert.equal(poll.includes("choiceCrowdLine"), false);
+  assert.match(poll, /text-sentiment-neutral/);
+  assert.equal(poll.includes("border border-white/40 text-white"), false);
+
+  const badge = readFileSync(
+    new URL("../client/src/components/VoteLabel.tsx", import.meta.url),
+    "utf8",
+  );
+  assert.match(badge, /getSentimentPollChoiceColor\(label\.choice\)/);
 
   const card = readFileSync(
     new URL("../client/src/components/sentiment/DiscourseCard.tsx", import.meta.url),

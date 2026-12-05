@@ -118,7 +118,7 @@ export function PeoplesVoicePoll({
               <span className={`text-xs font-medium ${
                 voted === 'agree' ? 'text-[#00C853]' : 
                 voted === 'disagree' ? 'text-[#FF0000]' : 
-                'text-white'
+                'text-sentiment-neutral'
               }`}>
                 {getSentimentPollChoiceLabel(voted)}
               </span>

@@ -42,9 +42,9 @@ export function SentimentPollResultsBars({
     {
       choice: "neutral" as const,
       percent: neutralPercent,
-      barClass: "border-white/40 bg-white/5",
-      hoverClass: "hover:border-white/80 hover:bg-white/15",
-      textClass: "text-white",
+      barClass: "border-sentiment-neutral/40 bg-sentiment-neutral/5",
+      hoverClass: "hover:border-sentiment-neutral/80 hover:bg-sentiment-neutral/15",
+      textClass: "text-sentiment-neutral",
     },
     {
       choice: "disagree" as const,
