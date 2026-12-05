@@ -37,7 +37,7 @@ export const VOTE_FEED_ROUND: readonly VoteFeedKind[] = [
 
 export const VOTE_FEED_CUE_LABELS = {
   matchup: "Head-to-head",
-  sentiment: "Agree?",
+  sentiment: "Yes or No?",
   opinion: "Pick one",
   rating: "Rate",
 } as const;

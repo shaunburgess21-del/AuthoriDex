@@ -121,7 +121,7 @@ export function DiscourseCard({
   onBrowseFullScreen?: () => void;
   enableDiscussion?: boolean;
   categoryMenuDisabled?: boolean;
-  /** Mixed All feed only: icon + "Agree?" between comments and the category pill. */
+  /** Mixed All feed only: icon + "Yes or No?" between comments and the category pill. */
   showTypeCue?: boolean;
   /** Mixed All feed only: fill a fixed desktop row and pin the vote controls. */
   feedLayout?: boolean;

@@ -76,7 +76,7 @@ describe("vote section headings", () => {
 
 describe("vote chip link cue", () => {
   it("pairs each chip label with its section and skips the others", () => {
-    assert.equal(voteChipLinkCue("Sentiment Polls")?.text, "Agree? = Sentiment Polls");
+    assert.equal(voteChipLinkCue("Sentiment Polls")?.text, "Yes or No? = Sentiment Polls");
     assert.equal(voteChipLinkCue("Matchups")?.text, "Head-to-head = Matchups");
     assert.equal(voteChipLinkCue("Opinion Polls")?.text, "Pick one = Opinion Polls");
     assert.equal(voteChipLinkCue("Overall Rating")?.text, "Rate = Overall Rating");
@@ -139,7 +139,7 @@ describe("vote chip link cue", () => {
     assert.equal(VOTE_CHIP_CUE_MAX_SHOWS, 2);
 
     const sentiment = claimVoteChipLinkCue("Sentiment Polls", store);
-    assert.equal(sentiment?.text, "Agree? = Sentiment Polls");
+    assert.equal(sentiment?.text, "Yes or No? = Sentiment Polls");
     const saved = JSON.parse(store.snapshot() ?? "{}") as Record<string, number>;
     assert.equal(saved.Matchups, 2);
     assert.equal(saved["Sentiment Polls"], 1);
@@ -181,8 +181,10 @@ describe("vote chip link cue", () => {
     assert.match(pill, /aria-hidden="true"/);
     assert.match(pill, /whitespace-nowrap/);
     assert.match(pill, /max-w-\[calc\(100vw-8\.5rem\)\]/);
+    assert.match(pill, /tracking-tight/);
     assert.match(pill, /\{cue\.text\}/);
     assert.equal(pill.includes("Agree?"), false);
+    assert.equal(pill.includes("Yes or No?"), false);
 
     const reduced = css.slice(css.indexOf(".vote-chip-link-cue {"));
     assert.match(css, /animation: vote-chip-link-cue 2s ease-out both/);
@@ -191,5 +193,23 @@ describe("vote chip link cue", () => {
     assert.match(reduced, /prefers-reduced-motion: reduce/);
     assert.match(reduced, /\.vote-chip-link-cue \{\s*animation-duration: 0\.7s !important/);
     assert.match(reduced, /\.vote-section-heading-pulse \{\s*animation: none !important/);
+  });
+
+  it("fits Yes or No? inside the 320px pill and rejects a wide line", () => {
+    assert.equal(voteChipLinkCueFitsNarrowViewport("Yes or No? = Sentiment Polls", 320), true);
+    assert.equal(voteChipLinkCueFitsNarrowViewport("Yes or No? = Sentiment Polls", 430), true);
+    assert.equal(voteChipLinkCueFitsNarrowViewport("W".repeat(20), 320), false);
+  });
+});
+
+describe("vote chip row", () => {
+  it("keeps the section chips on one scrolling line", () => {
+    const row = readFileSync(new URL("../client/src/components/ScrollMaskedChipRow.tsx", import.meta.url), "utf8");
+    const band = votePage.slice(votePage.indexOf('data-testid="vote-sticky-band"'));
+    assert.match(band, /flex flex-nowrap items-center gap-2/);
+    assert.match(band, /inline-flex items-center gap-1 shrink-0/);
+    assert.match(band, /whitespace-nowrap transition-all min-w-fit/);
+    assert.match(row, /flex flex-nowrap items-center gap-2 overflow-x-auto/);
+    assert.equal(row.includes("flex-wrap"), false);
   });
 });

@@ -35,7 +35,7 @@ export function sentimentPollOptionsPhrase(): string {
 
 /**
  * Rewrite the old three-way list inside user-facing copy.
- * Leaves every other word alone, including the "Agree?" section chip.
+ * Leaves every other word alone, including the "Yes or No?" section chip.
  */
 export function mapLegacySentimentPollOptionsPhrase(text: string): string {
   if (!text.includes(LEGACY_SENTIMENT_POLL_OPTIONS_PHRASE)) return text;

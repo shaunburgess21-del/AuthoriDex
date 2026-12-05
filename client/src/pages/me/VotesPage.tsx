@@ -848,7 +848,7 @@ function VoiceBalanceTile({
       <div className="flex items-center justify-between gap-2">
         <div>
           <h3 className="font-semibold text-sm">Voice balance</h3>
-          <p className="text-xs text-muted-foreground">How often you cheer, challenge, or stay neutral</p>
+          <p className="text-xs text-muted-foreground">How often you say Yes, No, or Not sure</p>
         </div>
         {lean && (
           <Badge variant="outline" className="text-[10px]">

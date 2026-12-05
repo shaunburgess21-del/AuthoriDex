@@ -1310,7 +1310,7 @@ export function VoteTab() {
               <Scale className="h-4 w-4 text-amber-500" /> Closest sentiment splits
             </span>
           }
-          description="Sentiment polls with the closest agree-vs-disagree split."
+          description="Sentiment polls with the closest Yes-vs-No split."
           action={<SentimentLegend />}
         >
           <SentimentPulseTile />
