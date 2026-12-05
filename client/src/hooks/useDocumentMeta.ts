@@ -1,4 +1,5 @@
 import { useEffect } from "react";
+import { shareImageMetaTags, type ShareImageMetaTag } from "@shared/og-document";
 
 interface DocumentMetaOptions {
   title: string;
@@ -24,11 +25,9 @@ const META_DEFINITIONS: ReadonlyArray<{
   { selector: 'meta[name="description"]', attr: "name", key: "description", source: "description" },
   { selector: 'meta[property="og:title"]', attr: "property", key: "og:title", source: "title" },
   { selector: 'meta[property="og:description"]', attr: "property", key: "og:description", source: "description" },
-  { selector: 'meta[property="og:image"]', attr: "property", key: "og:image", source: "image" },
   { selector: 'meta[property="og:url"]', attr: "property", key: "og:url", source: "url" },
   { selector: 'meta[name="twitter:title"]', attr: "name", key: "twitter:title", source: "title" },
   { selector: 'meta[name="twitter:description"]', attr: "name", key: "twitter:description", source: "description" },
-  { selector: 'meta[name="twitter:image"]', attr: "name", key: "twitter:image", source: "image" },
 ];
 
 function ensureMeta(selector: string, attr: "name" | "property", key: string): HTMLMetaElement {
@@ -54,18 +53,26 @@ function ensureMeta(selector: string, attr: "name" | "property", key: string): H
  * environments) and promote them to absolute against the live origin
  * before pinning them into the head.
  */
-function toAbsoluteUrl(value: string): string {
-  if (typeof window === "undefined") return value;
+function toAbsoluteUrl(value: string, origin: string): string {
   if (/^https?:\/\//i.test(value)) return value;
+  if (!origin) return value;
   try {
-    return new URL(value, window.location.origin).toString();
+    return new URL(value, origin).toString();
   } catch {
     return value;
   }
 }
 
+/**
+ * og:image, twitter:image, and og:image:secure_url for one relative or
+ * absolute card path. The version query comes from the path itself
+ * (sentimentPollOgImagePath and the other card helpers).
+ */
+export function documentShareImageTags(image: string, origin: string): ShareImageMetaTag[] {
+  return shareImageMetaTags(toAbsoluteUrl(image, origin));
+}
+
 const ABSOLUTE_URL_KEYS: ReadonlySet<keyof DocumentMetaOptions> = new Set([
-  "image",
   "url",
 ]);
 
@@ -99,6 +106,7 @@ export function useDocumentMeta(opts: DocumentMetaOptions): void {
 
     document.title = title;
 
+    const origin = typeof window !== "undefined" ? window.location.origin : "";
     const resolved: Record<keyof DocumentMetaOptions, string | undefined | null> = {
       title,
       description,
@@ -107,29 +115,39 @@ export function useDocumentMeta(opts: DocumentMetaOptions): void {
       url: url ?? (typeof window !== "undefined" ? window.location.href : null),
     };
 
+    const writeTag = (selector: string, attr: "name" | "property", key: string, value: string) => {
+      const el = ensureMeta(selector, attr, key);
+      if (!previousValues.has(selector)) {
+        previousValues.set(selector, el.getAttribute("content"));
+      }
+      el.setAttribute("content", value);
+    };
+
     for (const def of META_DEFINITIONS) {
       const raw =
         def.key === "og:description" || def.key === "twitter:description"
           ? (socialDescription ?? description)
           : resolved[def.source];
       if (!raw) continue;
-      const value = ABSOLUTE_URL_KEYS.has(def.source) ? toAbsoluteUrl(raw) : raw;
-      const el = ensureMeta(def.selector, def.attr, def.key);
-      previousValues.set(def.selector, el.getAttribute("content"));
-      el.setAttribute("content", value);
+      const value = ABSOLUTE_URL_KEYS.has(def.source) ? toAbsoluteUrl(raw, origin) : raw;
+      writeTag(def.selector, def.attr, def.key, value);
+    }
+
+    if (image) {
+      for (const tag of documentShareImageTags(image, origin)) {
+        writeTag(`meta[${tag.attr}="${tag.key}"]`, tag.attr, tag.key, tag.content);
+      }
     }
 
     return () => {
       document.title = previousTitle;
-      for (const def of META_DEFINITIONS) {
-        const el = document.head.querySelector<HTMLMetaElement>(def.selector);
+      for (const [selector, prev] of previousValues) {
+        const el = document.head.querySelector<HTMLMetaElement>(selector);
         if (!el) continue;
-        const prev = previousValues.get(def.selector);
-        if (prev === undefined || prev === null) {
-          // We created it on enter — remove it so the document goes back
+        if (prev === null) {
+          // We created it on enter — clear it so the document goes back
           // to the index.html baseline rather than carrying detail-page
           // copy onto the next route.
-          if (!previousValues.has(def.selector)) continue;
           el.removeAttribute("content");
         } else {
           el.setAttribute("content", prev);

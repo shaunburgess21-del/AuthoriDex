@@ -170,6 +170,36 @@ export function parseOgDocumentHtml(html: string): OgDocumentMeta | null {
   return meta;
 }
 
+export interface ShareImageMetaTag {
+  attr: "name" | "property";
+  key: string;
+  content: string;
+}
+
+/**
+ * Every OG/Twitter image tag for one card. Callers pass the absolute URL
+ * from the shared `?v=` path (sentimentPollOgImagePath and the other
+ * card helpers). og:image, twitter:image, and og:image:secure_url cannot
+ * carry different cache keys. secure_url is only emitted for https.
+ */
+export function shareImageMetaTags(imageUrl: string): ShareImageMetaTag[] {
+  const tags: ShareImageMetaTag[] = [
+    { attr: "property", key: "og:image", content: imageUrl },
+    { attr: "name", key: "twitter:image", content: imageUrl },
+  ];
+  if (imageUrl.startsWith("https://")) {
+    tags.push({ attr: "property", key: "og:image:secure_url", content: imageUrl });
+  }
+  return tags;
+}
+
+/** Escaped meta tags for the Railway OG document. Same URLs as shareImageMetaTags. */
+export function shareImageMetaHtml(imageUrl: string): string {
+  return shareImageMetaTags(imageUrl)
+    .map((tag) => `<meta ${tag.attr}="${tag.key}" content="${escapeHtml(tag.content)}" />`)
+    .join("\n    ");
+}
+
 /**
  * Rewrite the homepage tags in the Vite shell. Leaves asset tags, theme
  * boot script, and fonts alone. Omits og:image when the payload has none
@@ -192,14 +222,12 @@ export function injectOgDocument(html: string, meta: OgDocumentMeta): string {
   );
 
   if (meta.imageUrl) {
-    out = setMeta(out, "property", "og:image", meta.imageUrl);
-    out = setMeta(out, "name", "twitter:image", meta.imageUrl);
+    for (const tag of shareImageMetaTags(meta.imageUrl)) {
+      out = setMeta(out, tag.attr, tag.key, tag.content);
+    }
     out = setMeta(out, "name", "twitter:card", "summary_large_image");
     if (meta.imageType) {
       out = setMeta(out, "property", "og:image:type", meta.imageType);
-    }
-    if (meta.imageUrl.startsWith("https://")) {
-      out = setMeta(out, "property", "og:image:secure_url", meta.imageUrl);
     }
   }
 

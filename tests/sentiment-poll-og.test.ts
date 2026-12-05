@@ -20,6 +20,8 @@ import {
   renderSentimentPollOgImageJpeg,
 } from "../server/services/sentiment-poll-og-image";
 import { getSentimentPollChoiceColor } from "@shared/lib/sentiment-poll-choice";
+import { injectOgDocument, shareImageMetaHtml, shareImageMetaTags } from "@shared/og-document";
+import { documentShareImageTags } from "../client/src/hooks/useDocumentMeta";
 import { assertOgPathFontsLoaded, measureOutlinedTextWidth } from "../server/services/og-svg-text-paths";
 
 test("sentimentPollOgImagePath uses shared cache version v6 png", () => {
@@ -28,6 +30,61 @@ test("sentimentPollOgImagePath uses shared cache version v6 png", () => {
     sentimentPollOgImagePath("elon-musk-ai"),
     "/api/og/vote/polls/elon-musk-ai.png?v=6",
   );
+});
+
+test("og:image, twitter:image, and og:image:secure_url share the v6 url", () => {
+  const path = sentimentPollOgImagePath("the-book-is-usually-better-than-the-movie");
+  const absolute = `https://voxdex.com${path}`;
+  const tags = shareImageMetaTags(absolute);
+  const contents = tags.map((tag) => tag.content);
+  assert.deepEqual(
+    tags.map((tag) => tag.key),
+    ["og:image", "twitter:image", "og:image:secure_url"],
+  );
+  assert.equal(new Set(contents).size, 1);
+  assert.equal(contents[0], absolute);
+  assert.equal(absolute.includes("?v=5"), false);
+
+  const html = shareImageMetaHtml(absolute);
+  for (const tag of tags) {
+    assert.ok(
+      html.includes(`${tag.attr}="${tag.key}" content="${tag.content}"`),
+      html,
+    );
+  }
+  assert.equal(html.includes("?v=5"), false);
+
+  const previewUrl = `https://preview.example${path}`;
+  const clientTags = documentShareImageTags(path, "https://preview.example");
+  assert.deepEqual(clientTags.map((tag) => tag.content), [
+    previewUrl,
+    previewUrl,
+    previewUrl,
+  ]);
+
+  const local = documentShareImageTags(path, "http://localhost:5000");
+  assert.equal(local.some((tag) => tag.key === "og:image:secure_url"), false);
+  assert.ok(local.every((tag) => tag.content.includes("?v=6")));
+
+  const stale = `<html><head>
+    <meta property="og:image" content="https://voxdex.com${path.replace("v=6", "v=5")}" />
+    <meta property="og:image:secure_url" content="https://voxdex.com${path.replace("v=6", "v=5")}" />
+    <meta name="twitter:image" content="https://voxdex.com${path.replace("v=6", "v=5")}" />
+  </head><body></body></html>`;
+  const injected = injectOgDocument(stale, {
+    title: "Is the book usually better than the movie? | VoxDex",
+    description: "Yes 61% · Not sure 9% · No 30%.",
+    canonicalUrl: "https://voxdex.com/polls/the-book-is-usually-better-than-the-movie",
+    imageUrl: absolute,
+    imageType: "image/png",
+  });
+  assert.equal((injected.match(/og:image:secure_url/g) ?? []).length, 1);
+  assert.equal((injected.match(/property="og:image" content=/g) ?? []).length, 1);
+  assert.equal((injected.match(/name="twitter:image"/g) ?? []).length, 1);
+  assert.equal(injected.includes("?v=5"), false);
+  assert.ok(injected.includes(`property="og:image:secure_url" content="${absolute}"`));
+  assert.ok(injected.includes(`property="og:image" content="${absolute}"`));
+  assert.ok(injected.includes(`name="twitter:image" content="${absolute}"`));
 });
 
 test("sentimentPollOgDescription prefers subjectText", () => {
