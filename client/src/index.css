@@ -175,6 +175,9 @@
   --trend-neutral: 220 10% 50%;
   --trend-neutral-foreground: 0 0% 100%;
 
+  /* Sentiment poll "Not sure" (stored key: neutral). slate-600 #475569. */
+  --sentiment-choice-neutral: 215 19.3% 34.5%;
+
   /* Automatically computed borders - intensity can be controlled by the user by the --opaque-button-border-intensity setting */
 
   /* Fallback for older browsers */
@@ -306,6 +309,9 @@
   --trend-down-foreground: 220 10% 98%;
   --trend-neutral: 220 10% 50%;
   --trend-neutral-foreground: 220 10% 98%;
+
+  /* Sentiment poll "Not sure" stays white in dark mode. */
+  --sentiment-choice-neutral: 0 0% 100%;
 
   /* Automatically computed borders - intensity can be controlled by the user by the --opaque-button-border-intensity setting */
   --sidebar-primary-border: hsl(from hsl(var(--sidebar-primary)) h s calc(l + var(--opaque-button-border-intensity)) / alpha);

@@ -87,6 +87,8 @@ export default {
           neutral: "hsl(var(--trend-neutral) / <alpha-value>)",
           "neutral-foreground": "hsl(var(--trend-neutral-foreground) / <alpha-value>)",
         },
+        // Sentiment poll Not sure. Light: slate-600. Dark: white. See index.css.
+        "sentiment-neutral": "hsl(var(--sentiment-choice-neutral) / <alpha-value>)",
         sidebar: {
           ring: "hsl(var(--sidebar-ring) / <alpha-value>)",
           DEFAULT: "hsl(var(--sidebar) / <alpha-value>)",
