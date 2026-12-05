@@ -1168,7 +1168,7 @@ export function StakeModal({
           </p>
         )}
         <p
-          className="text-[10px] text-muted-foreground/60 text-center -mt-0.5"
+          className="text-[10px] text-muted-foreground text-center -mt-0.5"
           data-testid="stake-vox-disclosure"
         >
           {VOX_NO_CASH_VALUE_TEXT}
