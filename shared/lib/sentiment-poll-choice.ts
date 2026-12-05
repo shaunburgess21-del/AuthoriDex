@@ -77,3 +77,43 @@ export function getSentimentPollChoiceColor(choice: string | null | undefined): 
   if (normalized) return SENTIMENT_POLL_CHOICE_COLOR[normalized];
   return "#FFFFFF";
 }
+
+/** "Yes 61% · Not sure 9% · No 30%" for on-page screen readers. Not used by OG. */
+export function sentimentPollResultsSpokenSplit(input: {
+  agreePercent: number;
+  neutralPercent: number;
+  disagreePercent: number;
+}): string {
+  return [
+    `${getSentimentPollChoiceLabel("agree")} ${input.agreePercent}%`,
+    `${getSentimentPollChoiceLabel("neutral")} ${input.neutralPercent}%`,
+    `${getSentimentPollChoiceLabel("disagree")} ${input.disagreePercent}%`,
+  ].join(" · ");
+}
+
+/**
+ * Document description a screen reader can announce on the poll page.
+ * Same shape as the OG description, with the display labels.
+ */
+export function sentimentPollScreenReaderDescription(input: {
+  subjectText?: string | null;
+  description?: string | null;
+  agreePercent?: number | null;
+  neutralPercent?: number | null;
+  disagreePercent?: number | null;
+  totalVotes?: number | null;
+}): string {
+  const text = (input.subjectText || input.description || "").trim();
+  const base = text || "Cast your vote on VoxDex.";
+  const votes = input.totalVotes ?? 0;
+  if (votes <= 0) return base;
+  const agree = input.agreePercent ?? 0;
+  const neutral = input.neutralPercent ?? 0;
+  const disagree = input.disagreePercent ?? 0;
+  if (agree + neutral + disagree <= 0) return base;
+  return `${base} ${sentimentPollResultsSpokenSplit({
+    agreePercent: agree,
+    neutralPercent: neutral,
+    disagreePercent: disagree,
+  })}.`;
+}

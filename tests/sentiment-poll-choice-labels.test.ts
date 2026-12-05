@@ -14,7 +14,11 @@ import {
   getSentimentPollChoiceLabel,
   mapLegacySentimentPollOptionsPhrase,
   sentimentPollOptionsPhrase,
+  sentimentPollResultsSpokenSplit,
+  sentimentPollScreenReaderDescription,
 } from "../shared/lib/sentiment-poll-choice";
+import { sentimentDocumentDescription } from "../shared/sentiment-poll-og";
+import { choiceCrowdLine, sentimentCrowdLine } from "../client/src/lib/crowdLine";
 import { myVoteCrowdCopy } from "../client/src/lib/myVoteCrowd";
 import { buildVoteActionDisplay } from "../shared/lib/vote-action-display";
 import { buildVoteDisplay } from "../shared/lib/credit-history-display";
@@ -121,6 +125,84 @@ test("help rates remap the stored XP description without needing a migration", (
   });
   assert.match(remapped, /Yes, Not sure, or No on a sentiment poll/);
   assert.equal(remapped.includes(LEGACY_SENTIMENT_POLL_OPTIONS_PHRASE), false);
+});
+
+test("sentiment crowd line uses the display label and matchups keep agreed", () => {
+  const sentiment = [
+    { key: "agree", percent: 70 },
+    { key: "neutral", percent: 10 },
+    { key: "disagree", percent: 20 },
+  ];
+  assert.equal(sentimentCrowdLine(sentiment, "disagree")?.text, "20% also said No");
+  assert.equal(sentimentCrowdLine(sentiment, "agree")?.text, "You're with the majority (70%)");
+  assert.equal(sentimentCrowdLine(sentiment, "neutral")?.text, "10% also said Not sure");
+
+  const matchup = choiceCrowdLine(
+    [
+      { key: "option_a", percent: 78 },
+      { key: "option_b", percent: 22 },
+    ],
+    "option_b",
+  );
+  assert.equal(matchup?.text, "Only 22% agreed with you");
+});
+
+test("poll screen-reader split uses Yes / Not sure / No and leaves OG copy", () => {
+  const input = {
+    subjectText: "Was it worth it?",
+    agreePercent: 61,
+    neutralPercent: 9,
+    disagreePercent: 30,
+    totalVotes: 100,
+  };
+  assert.equal(
+    sentimentPollResultsSpokenSplit(input),
+    "Yes 61% · Not sure 9% · No 30%",
+  );
+  assert.equal(
+    sentimentPollScreenReaderDescription(input),
+    "Was it worth it? Yes 61% · Not sure 9% · No 30%.",
+  );
+  assert.equal(
+    sentimentDocumentDescription(input),
+    "Was it worth it? Agree 61% · Neutral 9% · Disagree 30%.",
+  );
+});
+
+test("voice-balance chart and poll detail wire the display labels", () => {
+  const votes = readFileSync(
+    new URL("../client/src/pages/me/VotesPage.tsx", import.meta.url),
+    "utf8",
+  );
+  assert.match(votes, /label: getSentimentPollChoiceLabel\("agree"\)/);
+  assert.match(votes, /label: getSentimentPollChoiceLabel\("disagree"\)/);
+  assert.match(votes, /label: getSentimentPollChoiceLabel\("neutral"\)/);
+  assert.equal(votes.includes('label: "Agree"'), false);
+  assert.equal(votes.includes('label: "Disagree"'), false);
+
+  const poll = readFileSync(
+    new URL("../client/src/pages/PollDetailPage.tsx", import.meta.url),
+    "utf8",
+  );
+  assert.match(poll, /sentimentPollResultsSpokenSplit/);
+  assert.match(poll, /sentimentPollScreenReaderDescription/);
+  assert.match(poll, /socialDescription:/);
+  assert.match(poll, /sentimentCrowdLine/);
+  assert.equal(poll.includes("choiceCrowdLine"), false);
+
+  const card = readFileSync(
+    new URL("../client/src/components/sentiment/DiscourseCard.tsx", import.meta.url),
+    "utf8",
+  );
+  assert.match(card, /sentimentCrowdLine/);
+  assert.equal(card.includes("choiceCrowdLine"), false);
+
+  const matchup = readFileSync(
+    new URL("../client/src/components/matchups/VersusCard.tsx", import.meta.url),
+    "utf8",
+  );
+  assert.match(matchup, /choiceCrowdLine/);
+  assert.equal(matchup.includes("sentimentCrowdLine"), false);
 });
 
 test("result labels cannot wrap onto a second line", () => {

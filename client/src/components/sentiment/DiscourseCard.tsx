@@ -14,7 +14,7 @@ import { CardCommentsFocusOverlay } from "@/components/comments/CardComments";
 import { CardVoteCount, DiscussionButton } from "@/components/comments/DiscussionButton";
 import { Users, ThumbsUp, ThumbsDown, Minus, MessageSquare, type LucideIcon } from "lucide-react";
 import { CrowdLine, type CrowdLineShare } from "@/components/vote/CrowdLine";
-import { choiceCrowdLine } from "@/lib/crowdLine";
+import { sentimentCrowdLine } from "@/lib/crowdLine";
 import { VoteCardHeader } from "@/components/vote/VoteCardHeader";
 import { Link } from "wouter";
 import { sentimentPollShare } from "@/lib/share";
@@ -137,7 +137,7 @@ export function DiscourseCard({
   // Blank slugs still have an id. Comments and the detail page resolve either key.
   const pollKey = sentimentPollVoteKey(topic);
   const showDiscussion = enableDiscussion && !!pollKey;
-  const crowd = choiceCrowdLine(
+  const crowd = sentimentCrowdLine(
     [
       { key: "agree", percent: topic.agreePercent },
       { key: "neutral", percent: topic.neutralPercent },

@@ -1,3 +1,5 @@
+import { getSentimentPollChoiceLabel } from "@shared/lib/sentiment-poll-choice";
+
 /**
  * Quiet post-vote line under result bars.
  *
@@ -45,13 +47,18 @@ export function isCrowdSplit(
 }
 
 /**
- * Choice cards (matchup, agree/disagree, opinion). Returns null when
+ * Choice cards (matchup, sentiment, opinion). Returns null when
  * the user has no option or every share is empty — the slot still
  * reserves its line so the card does not jump.
+ *
+ * Minority copy defaults to the matchup/opinion sentence. Sentiment
+ * polls pass their own wording through `formatMinority`.
  */
 export function choiceCrowdLine(
   options: readonly CrowdLineOption[],
   userKey: string | null | undefined,
+  formatMinority: (userPercent: number) => string = (userPercent) =>
+    `Only ${userPercent}% agreed with you`,
 ): CrowdLine | null {
   if (!userKey) return null;
   const user = options.find((option) => option.key === userKey);
@@ -73,9 +80,22 @@ export function choiceCrowdLine(
   }
   return {
     kind: "minority",
-    text: `Only ${userPercent}% agreed with you`,
+    text: formatMinority(userPercent),
     userPercent,
   };
+}
+
+/** Sentiment polls only. Matchups and opinion polls keep choiceCrowdLine. */
+export function sentimentCrowdLine(
+  options: readonly CrowdLineOption[],
+  userKey: string | null | undefined,
+): CrowdLine | null {
+  return choiceCrowdLine(options, userKey, (userPercent) => {
+    const label = getSentimentPollChoiceLabel(userKey);
+    return label
+      ? `${userPercent}% also said ${label}`
+      : `Only ${userPercent}% voted the same as you`;
+  });
 }
 
 /**

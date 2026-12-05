@@ -3,6 +3,12 @@ import { useEffect } from "react";
 interface DocumentMetaOptions {
   title: string;
   description?: string | null;
+  /**
+   * og:description and twitter:description. Defaults to `description`.
+   * Set this when the on-page / screen-reader description must differ
+   * from the share preview.
+   */
+  socialDescription?: string | null;
   /** Optional fully-qualified image URL for the OG / Twitter preview. */
   image?: string | null;
   /** Optional canonical URL override; defaults to current href. */
@@ -83,7 +89,7 @@ const ABSOLUTE_URL_KEYS: ReadonlySet<keyof DocumentMetaOptions> = new Set([
  * Up or Down? • VoxDex" tab title behind.
  */
 export function useDocumentMeta(opts: DocumentMetaOptions): void {
-  const { title, description, image, url } = opts;
+  const { title, description, socialDescription, image, url } = opts;
 
   useEffect(() => {
     if (typeof document === "undefined") return;
@@ -96,12 +102,16 @@ export function useDocumentMeta(opts: DocumentMetaOptions): void {
     const resolved: Record<keyof DocumentMetaOptions, string | undefined | null> = {
       title,
       description,
+      socialDescription,
       image,
       url: url ?? (typeof window !== "undefined" ? window.location.href : null),
     };
 
     for (const def of META_DEFINITIONS) {
-      const raw = resolved[def.source];
+      const raw =
+        def.key === "og:description" || def.key === "twitter:description"
+          ? (socialDescription ?? description)
+          : resolved[def.source];
       if (!raw) continue;
       const value = ABSOLUTE_URL_KEYS.has(def.source) ? toAbsoluteUrl(raw) : raw;
       const el = ensureMeta(def.selector, def.attr, def.key);
@@ -126,5 +136,5 @@ export function useDocumentMeta(opts: DocumentMetaOptions): void {
         }
       }
     };
-  }, [title, description, image, url]);
+  }, [title, description, socialDescription, image, url]);
 }
