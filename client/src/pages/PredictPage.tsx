@@ -101,7 +101,6 @@ import {
   Target, 
   Users, 
   Trophy, 
-  Wallet, 
   HelpCircle,
   Check,
   ChevronRight,
@@ -205,8 +204,9 @@ import { useScrollToHash } from "@/hooks/useScrollToHash";
 import { consumeCategoryPillBrowseIntent } from "@/components/InteractiveCategoryPill";
 import { isOverlayDismissSuppressed } from "@/lib/overlayDismissSuppress";
 import { VoxText } from "@/components/VoxText";
-import { VoxMark } from "@/components/VoxMark";
 import { InfoHint } from "@/components/InfoHint";
+import { PredictWalletPill } from "@/components/predict/PredictWalletPill";
+import { VoxDisclosureBanner } from "@/components/predict/VoxDisclosureBanner";
 import { GlossaryLegend, SHARES_AND_PNL_TERMS } from "@/components/GlossaryLegend";
 
 
@@ -3217,25 +3217,12 @@ export default function PredictPage() {
         mobileExtras={(
           <div className="flex items-center gap-1.5 md:hidden">
             {user && (
-              <button
-                type="button"
-                className={`flex items-center gap-1.5 px-2 py-1.5 rounded-md border transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring ${
-                  predictView === "weekly"
-                    ? "bg-blue-500/15 dark:bg-blue-500/10 border-blue-500/40 dark:border-blue-500/30 hover:bg-blue-500/20 dark:hover:bg-blue-500/15"
-                    : "bg-violet-500/15 dark:bg-violet-500/10 border-violet-500/40 dark:border-violet-500/30 hover:bg-violet-500/20 dark:hover:bg-violet-500/15"
-                }`}
-                onClick={() => setLocation("/me/credits")}
-                data-testid="predict-mobile-credits-pill"
-              >
-                <Wallet
-                  className={`hidden [@media(min-width:360px)]:inline-block h-[14px] w-[14px] ${
-                    predictView === "weekly"
-                      ? "text-blue-700 dark:text-blue-500"
-                      : "text-violet-700 dark:text-violet-500"
-                  }`}
-                />
-                <span className="font-mono font-bold text-sm"><VoxText text={formatVox(walletCredits)} /></span>
-              </button>
+              <PredictWalletPill
+                credits={walletCredits}
+                tone={predictView === "weekly" ? "weekly" : "world"}
+                placement="header"
+                onOpen={() => setLocation("/me/credits")}
+              />
             )}
           </div>
         )}
@@ -3337,33 +3324,12 @@ export default function PredictPage() {
           )}
           <div className="hidden md:flex items-center gap-2 shrink-0">
             {user && (
-              <button
-                type="button"
-                className={`flex items-center gap-1.5 px-3 min-h-8 rounded-md border transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring ${
-                  predictView === "weekly"
-                    ? "bg-blue-500/20 dark:bg-blue-500/15 border-blue-500/40 dark:border-blue-500/30 hover:bg-blue-500/25 dark:hover:bg-blue-500/20"
-                    : "bg-violet-500/20 dark:bg-violet-500/15 border-violet-500/40 dark:border-violet-500/30 hover:bg-violet-500/25 dark:hover:bg-violet-500/20"
-                }`}
-                onClick={() => setLocation("/me/credits")}
-                data-testid="predict-desktop-credits-pill"
-              >
-                <Wallet
-                  className={`h-[14px] w-[14px] ${
-                    predictView === "weekly"
-                      ? "text-blue-700 dark:text-blue-500"
-                      : "text-violet-700 dark:text-violet-500"
-                  }`}
-                />
-                <span
-                  className={`font-mono font-bold text-xs ${
-                    predictView === "weekly"
-                      ? "text-blue-700 dark:text-blue-500"
-                      : "text-violet-700 dark:text-violet-500"
-                  }`}
-                >
-                  <VoxText text={formatVox(walletCredits)} />
-                </span>
-              </button>
+              <PredictWalletPill
+                credits={walletCredits}
+                tone={predictView === "weekly" ? "weekly" : "world"}
+                placement="bar"
+                onOpen={() => setLocation("/me/credits")}
+              />
             )}
           </div>
           {user && userBetsError && (
@@ -3379,16 +3345,7 @@ export default function PredictPage() {
           )}
         </div>
       </div>
-      <div className="container mx-auto px-3 sm:px-4 max-w-7xl pt-3 pb-1">
-        <p
-          className="mx-auto flex w-fit max-w-full items-center justify-center gap-1.5 rounded-full border border-border/70 bg-muted/50 px-3 py-1.5 text-center text-xs leading-snug text-muted-foreground"
-          data-testid="vox-virtual-currency-note"
-        >
-          <VoxMark className="text-foreground/80" />
-          <span>Vox is a virtual currency. It has no cash value.</span>
-          <InfoHint term="vox" side="bottom" />
-        </p>
-      </div>
+      <VoxDisclosureBanner />
       <div className="container mx-auto px-2 sm:px-4 py-8 max-w-7xl pt-[5px] pb-[5px]">
         {showPredictMultiFailureBanner && (
           <div
