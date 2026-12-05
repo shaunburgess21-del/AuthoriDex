@@ -44,15 +44,15 @@ test("privacy migration only changes defaults and the stale sentiment sentence",
   assert.match(journal, /0104_private_profile_defaults/);
 });
 
-test("sentiment guide copy matches Agree / Neutral / Disagree and 1–5 ratings", () => {
+test("sentiment guide copy matches Yes / Not sure / No and 1–5 ratings", () => {
   const sentiment = XP_ACTIONS.find((row) => row.actionKey === "vote_sentiment");
   assert.equal(
     sentiment?.description,
-    "Agree, Neutral, or Disagree on a sentiment poll",
+    "Yes, Not sure, or No on a sentiment poll",
   );
   assert.equal(
     VOTE_SURFACES.find((row) => row.xpActionKey === "vote_sentiment")?.detail,
-    "Agree, Neutral, or Disagree",
+    "Yes, Not sure, or No",
   );
   const rating = VOTE_SURFACES.find((row) => row.surface.startsWith("Overall rating"));
   assert.equal(rating?.xpActionKey, null);
@@ -63,13 +63,13 @@ test("sentiment guide copy matches Agree / Neutral / Disagree and 1–5 ratings"
   );
 
   const voting = HELP_ARTICLES.find((article) => article.id === "voting");
-  assert.match(voting?.body ?? "", /Agree, Neutral, or Disagree/);
+  assert.match(voting?.body ?? "", /Yes, Not sure, or No/);
   assert.match(voting?.body ?? "", /1 to 5/);
   assert.doesNotMatch(voting?.body ?? "", /1[–-]10/);
   assert.doesNotMatch(JSON.stringify(VOTE_SURFACES), /1[–-]10|hot-or-not/);
 
   const rates = renderRatesArticle(FALLBACK_HELP_RATES);
-  assert.match(rates, /Agree, Neutral, or Disagree on a sentiment poll/);
+  assert.match(rates, /Yes, Not sure, or No on a sentiment poll/);
   assert.doesNotMatch(rates, /1-10 scale/);
 });
 

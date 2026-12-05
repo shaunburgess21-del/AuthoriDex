@@ -182,6 +182,7 @@ import {
 import { getAdminAccessBlock } from "@/pages/admin/AdminAccessGate";
 import { CountryFlag } from "@/components/ui/CountryFlag";
 import type { TrendingPoll } from "@shared/schema";
+import { getSentimentPollChoiceLabel } from "@shared/lib/sentiment-poll-choice";
 import { normalizeMarketCategory, MARKET_CATEGORY_OPTIONS, OPINION_POLL_MAX_OPTIONS } from "@shared/constants";
 import { sortByRecency, type RecencySort } from "@/lib/recencySort";
 import { RecencySortSelect } from "@/components/admin/RecencySortSelect";
@@ -4088,9 +4089,9 @@ export default function AdminDashboard() {
                               <th className="py-2 px-3 font-medium">Headline</th>
                               <th className="py-2 px-3 font-medium">Category</th>
                               <th className="py-2 px-3 font-medium">Visibility</th>
-                              <th className="py-2 px-3 font-medium text-right">Seed Agree</th>
-                              <th className="py-2 px-3 font-medium text-right">Seed Neutral</th>
-                              <th className="py-2 px-3 font-medium text-right">Seed Disagree</th>
+                              <th className="py-2 px-3 font-medium text-right whitespace-nowrap">Seed {getSentimentPollChoiceLabel("agree")}</th>
+                              <th className="py-2 px-3 font-medium text-right whitespace-nowrap">Seed {getSentimentPollChoiceLabel("neutral")}</th>
+                              <th className="py-2 px-3 font-medium text-right whitespace-nowrap">Seed {getSentimentPollChoiceLabel("disagree")}</th>
                               <th className="py-2 px-3 font-medium text-right">Actions</th>
                             </tr>
                           </thead>
@@ -9461,7 +9462,7 @@ export default function AdminDashboard() {
               <p className="text-xs text-muted-foreground">Pre-populate display counts (not real vote rows)</p>
               <div className="grid grid-cols-3 gap-4">
                 <div className="space-y-1">
-                  <Label htmlFor="poll-seed-agree" className="text-xs">Agree</Label>
+                  <Label htmlFor="poll-seed-agree" className="text-xs">{getSentimentPollChoiceLabel("agree")}</Label>
                   <Input
                     id="poll-seed-agree"
                     type="number"
@@ -9472,7 +9473,7 @@ export default function AdminDashboard() {
                   />
                 </div>
                 <div className="space-y-1">
-                  <Label htmlFor="poll-seed-neutral" className="text-xs">Neutral</Label>
+                  <Label htmlFor="poll-seed-neutral" className="text-xs">{getSentimentPollChoiceLabel("neutral")}</Label>
                   <Input
                     id="poll-seed-neutral"
                     type="number"
@@ -9483,7 +9484,7 @@ export default function AdminDashboard() {
                   />
                 </div>
                 <div className="space-y-1">
-                  <Label htmlFor="poll-seed-disagree" className="text-xs">Disagree</Label>
+                  <Label htmlFor="poll-seed-disagree" className="text-xs">{getSentimentPollChoiceLabel("disagree")}</Label>
                   <Input
                     id="poll-seed-disagree"
                     type="number"

@@ -9134,7 +9134,7 @@ export async function registerRoutes(app: Express): Promise<Server> {
       }
       for (const v of pollVotes) {
         const normalized = normalizeSentimentChoice(v.choice);
-        const choiceLabel = getSentimentPollChoiceLabel(v.choice) || "Neutral";
+        const choiceLabel = getSentimentPollChoiceLabel(v.choice) || getSentimentPollChoiceLabel("neutral");
         results.push({
           id: v.id,
           voteType: "trending_poll",
@@ -10019,7 +10019,7 @@ export async function registerRoutes(app: Express): Promise<Server> {
 
       for (const v of pollVotes) {
         const normalized = normalizeSentimentChoice(v.choice);
-        const choiceLabel = getSentimentPollChoiceLabel(v.choice) || "Neutral";
+        const choiceLabel = getSentimentPollChoiceLabel(v.choice) || getSentimentPollChoiceLabel("neutral");
         const majority = v.pollId ? pollMajority.get(v.pollId) ?? null : null;
         results.push({
           id: v.id,
@@ -10036,9 +10036,9 @@ export async function registerRoutes(app: Express): Promise<Server> {
           ...withCrowd(
             crowdSharesFromCounts(
               [
-                { key: "agree", label: "Agree", count: (v.pollId ? pollTallies.get(v.pollId)?.get("agree") : 0) ?? 0 },
-                { key: "neutral", label: "Neutral", count: (v.pollId ? pollTallies.get(v.pollId)?.get("neutral") : 0) ?? 0 },
-                { key: "disagree", label: "Disagree", count: (v.pollId ? pollTallies.get(v.pollId)?.get("disagree") : 0) ?? 0 },
+                { key: "agree", label: getSentimentPollChoiceLabel("agree"), count: (v.pollId ? pollTallies.get(v.pollId)?.get("agree") : 0) ?? 0 },
+                { key: "neutral", label: getSentimentPollChoiceLabel("neutral"), count: (v.pollId ? pollTallies.get(v.pollId)?.get("neutral") : 0) ?? 0 },
+                { key: "disagree", label: getSentimentPollChoiceLabel("disagree"), count: (v.pollId ? pollTallies.get(v.pollId)?.get("disagree") : 0) ?? 0 },
               ],
               normalized,
             ),

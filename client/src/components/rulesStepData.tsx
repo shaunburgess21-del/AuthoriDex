@@ -25,6 +25,7 @@ import {
   Zap,
 } from "lucide-react";
 import type { StepModalStep, StepModalAccent } from "@/components/StepModal";
+import { sentimentPollOptionsPhrase } from "@shared/lib/sentiment-poll-choice";
 
 export type RulesStepConfig = {
   steps: StepModalStep[];
@@ -44,7 +45,7 @@ export const VOTE_RULES_STEPS: Record<string, RulesStepConfig> = {
       },
       {
         icon: <ThumbsUp />,
-        headline: "Agree, Neutral, or Disagree",
+        headline: sentimentPollOptionsPhrase(),
         body: "Read the topic, pick your stance, and watch the community results update in real time.",
       },
       {

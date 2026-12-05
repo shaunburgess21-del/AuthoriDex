@@ -43,7 +43,7 @@ const SENTIMENT_RESULT_ROWS: Array<{
 ];
 
 /**
- * Agree / Neutral / Disagree result row.
+ * Yes / Not sure / No result row.
  *
  * The label and "Your pick" are one block, centred on that row's bar.
  * The caption renders only on the chosen option, so the other labels stay

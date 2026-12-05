@@ -7,6 +7,7 @@
  * XP / Vox / rank numbers are rendered from live data in ./rates — keep
  * them out of the prose below so the two cannot disagree.
  */
+import { sentimentPollOptionsPhrase } from "@shared/lib/sentiment-poll-choice";
 import { renderRatesArticle, type HelpRates } from "./rates";
 
 export interface HelpArticle {
@@ -74,7 +75,7 @@ Some people are not on the main leaderboard yet. They sit in the induction queue
     body: `Voting is free. It does not cost Vox. Signed-in votes earn XP and a small amount of Vox, within daily caps.
 
 Where to vote:
-- Sentiment polls — Agree, Neutral, or Disagree, on /vote and on a celebrity profile's Vote tab.
+- Sentiment polls — ${sentimentPollOptionsPhrase()}, on /vote and on a celebrity profile's Vote tab.
 - Overall rating — 1 to 5, from Hate to Love, on /vote and on a celebrity profile's Vote tab. This is separate from a sentiment poll.
 - Matchups (head-to-head) — /vote.
 - Opinion polls — /vote.

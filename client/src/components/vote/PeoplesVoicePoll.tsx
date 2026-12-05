@@ -3,6 +3,7 @@ import { Card } from "@/components/ui/card";
 import { Button } from "@/components/ui/button";
 import { CategoryPill } from "@/components/CategoryPill";
 import { Users, ThumbsUp, ThumbsDown, Minus, MessageSquare } from "lucide-react";
+import { getSentimentPollChoiceLabel } from "@/lib/sentimentPollVoteDisplay";
 
 export interface DiscourseTopicData {
   id: string;
@@ -82,7 +83,7 @@ export function PeoplesVoicePoll({
           >
             <div className="flex items-center gap-2">
               <ThumbsUp className="h-4 w-4" />
-              <span>Agree</span>
+              <span>{getSentimentPollChoiceLabel("agree")}</span>
             </div>
             <span className="font-mono">{topic.agreePercent}%</span>
           </button>
@@ -93,7 +94,7 @@ export function PeoplesVoicePoll({
           >
             <div className="flex items-center gap-2">
               <Minus className="h-4 w-4" />
-              <span>Neutral</span>
+              <span>{getSentimentPollChoiceLabel("neutral")}</span>
             </div>
             <span className="font-mono">{topic.neutralPercent}%</span>
           </button>
@@ -104,7 +105,7 @@ export function PeoplesVoicePoll({
           >
             <div className="flex items-center gap-2">
               <ThumbsDown className="h-4 w-4" />
-              <span>Disagree</span>
+              <span>{getSentimentPollChoiceLabel("disagree")}</span>
             </div>
             <span className="font-mono">{topic.disagreePercent}%</span>
           </button>
@@ -119,7 +120,7 @@ export function PeoplesVoicePoll({
                 voted === 'disagree' ? 'text-[#FF0000]' : 
                 'text-white'
               }`}>
-                {voted.charAt(0).toUpperCase() + voted.slice(1)}
+                {getSentimentPollChoiceLabel(voted)}
               </span>
             </div>
             <div className="flex gap-1 h-2 rounded-full overflow-hidden">
@@ -128,9 +129,9 @@ export function PeoplesVoicePoll({
               <div className="bg-[#FF0000]" style={{ width: `${topic.disagreePercent}%` }} />
             </div>
             <div className="flex justify-between mt-1.5 text-[10px] text-muted-foreground">
-              <span>{topic.agreePercent}% Agree</span>
-              <span>{topic.neutralPercent}% Neutral</span>
-              <span>{topic.disagreePercent}% Disagree</span>
+              <span>{topic.agreePercent}% {getSentimentPollChoiceLabel("agree")}</span>
+              <span>{topic.neutralPercent}% {getSentimentPollChoiceLabel("neutral")}</span>
+              <span>{topic.disagreePercent}% {getSentimentPollChoiceLabel("disagree")}</span>
             </div>
           </div>
           <Button 
