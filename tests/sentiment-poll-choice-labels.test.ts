@@ -49,7 +49,7 @@ test("keeps each option on its existing colour", () => {
   assert.equal(getSentimentPollChoiceColor("support"), "#00C853");
 });
 
-test("option list phrase follows the label map and does not rename Agree?", () => {
+test("option list phrase follows the label map and leaves the section chip alone", () => {
   assert.equal(sentimentPollOptionsPhrase(), "Yes, Not sure, or No");
   assert.equal(
     mapLegacySentimentPollOptionsPhrase(LEGACY_SENTIMENT_POLL_OPTIONS_PHRASE),
@@ -65,7 +65,11 @@ test("option list phrase follows the label map and does not rename Agree?", () =
     mapLegacySentimentPollOptionsPhrase("Agree? = Sentiment Polls"),
     "Agree? = Sentiment Polls",
   );
-  assert.equal(VOTE_SECTION_CUE_LABELS["Sentiment Polls"], "Agree?");
+  assert.equal(
+    mapLegacySentimentPollOptionsPhrase("Yes or No? = Sentiment Polls"),
+    "Yes or No? = Sentiment Polls",
+  );
+  assert.equal(VOTE_SECTION_CUE_LABELS["Sentiment Polls"], "Yes or No?");
 });
 
 test("past votes render the new labels from both current and legacy display words", () => {
@@ -177,8 +181,17 @@ test("voice-balance chart and poll detail wire the display labels", () => {
   assert.match(votes, /label: getSentimentPollChoiceLabel\("agree"\)/);
   assert.match(votes, /label: getSentimentPollChoiceLabel\("disagree"\)/);
   assert.match(votes, /label: getSentimentPollChoiceLabel\("neutral"\)/);
+  assert.match(votes, /How often you say Yes, No, or Not sure/);
+  assert.equal(votes.includes("cheer, challenge, or stay neutral"), false);
   assert.equal(votes.includes('label: "Agree"'), false);
   assert.equal(votes.includes('label: "Disagree"'), false);
+
+  const insights = readFileSync(
+    new URL("../client/src/components/insights/VoteTab.tsx", import.meta.url),
+    "utf8",
+  );
+  assert.match(insights, /Sentiment polls with the closest Yes-vs-No split\./);
+  assert.equal(insights.includes("agree-vs-disagree"), false);
 
   const poll = readFileSync(
     new URL("../client/src/pages/PollDetailPage.tsx", import.meta.url),

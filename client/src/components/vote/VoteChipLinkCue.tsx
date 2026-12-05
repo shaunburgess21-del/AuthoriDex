@@ -34,7 +34,7 @@ export function VoteChipLinkCuePill({
       }}
     >
       <VoteTypeCueIcon kind={cue.kind} className="h-3 w-3 shrink-0 text-muted-foreground" />
-      <span>{cue.text}</span>
+      <span className="tracking-tight">{cue.text}</span>
     </span>
   );
 }

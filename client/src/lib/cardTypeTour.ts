@@ -70,7 +70,7 @@ const STEPS: Record<CardTypeTourKind, readonly CardTypeTourStep[]> = {
     {
       id: "sentiment:vote",
       role: "vote",
-      title: "Agree?",
+      title: "Yes or No?",
       body: `Tap ${sentimentPollOptionsPhrase()}. One tap saves your vote.`,
     },
     {
@@ -190,7 +190,7 @@ const STEPS: Record<CardTypeTourKind, readonly CardTypeTourStep[]> = {
 
 /** Chip label used in the footer control's accessible name. */
 export const CARD_TYPE_TOUR_LABEL: Record<CardTypeTourKind, string> = {
-  sentiment: "Agree?",
+  sentiment: "Yes or No?",
   matchup: "Head-to-head",
   opinion: "Pick one",
   rating: "Rate",

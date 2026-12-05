@@ -3656,7 +3656,7 @@ export default function VotePage() {
           data-testid="section-toggles-container"
         >
           <div className="container mx-auto px-2 sm:px-4 pt-3 pb-2 max-w-7xl">
-            <div className="flex items-center gap-2">
+            <div className="flex flex-nowrap items-center gap-2">
               <div className="shrink-0 self-start">
                 <VoteCategoryMenu
                   theme="vote"

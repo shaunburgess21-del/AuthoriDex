@@ -87,7 +87,7 @@ export function ScrollMaskedChipRow({
       <div
         ref={dragScrollRef}
         className={cn(
-          "flex items-center gap-2 overflow-x-auto scrollbar-hide",
+          "flex flex-nowrap items-center gap-2 overflow-x-auto scrollbar-hide",
           // Reserve space for desktop affordance buttons whenever the row overflows,
           // so chip positions don't jump as scroll state changes.
           scrollState !== "none" &&
