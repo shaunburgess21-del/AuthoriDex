@@ -64,7 +64,7 @@ function CelebritySearchModal({
             Select Celebrity
           </DialogTitle>
           <DialogDescription>
-            Choose who you want to predict for the Weekly Jackpot
+            Choose who you want to predict for the Community Prize
           </DialogDescription>
         </DialogHeader>
         
@@ -170,7 +170,7 @@ export function WeeklyJackpotCard({
         data-testid="button-enter-jackpot"
       >
         <Crown className="h-5 w-5 mr-2" />
-        Enter Jackpot
+        Enter Community Prize
       </Button>
     );
   };
@@ -193,7 +193,7 @@ export function WeeklyJackpotCard({
             <div className="flex items-center gap-2 mb-3">
               <Crown className="h-5 w-5 text-amber-500" />
               <Badge className="bg-amber-500/20 text-amber-500 border-amber-500/40">
-                WEEKLY JACKPOT
+                COMMUNITY PRIZE
               </Badge>
             </div>
             
@@ -223,7 +223,7 @@ export function WeeklyJackpotCard({
             </div>
             
             <p className={`text-sm text-muted-foreground mb-2 ${compact ? '' : 'max-w-md'}`}>
-              Predict the exact Trend Score at week's end. Closest wins the jackpot!
+              Predict the exact Trend Score at week's end. Closest wins the Community Prize!
             </p>
 
             <MarketCycleStrip
@@ -279,7 +279,7 @@ export function WeeklyJackpotCard({
                 </div>
               ))}
             <p className={`text-sm font-semibold text-amber-500 ${compact ? "" : "lg:text-right"}`}>
-              Pool: <VoxMark />50,000+
+              Total Vox: <VoxMark />50,000+
             </p>
           </div>
         </div>

@@ -153,7 +153,7 @@ export function getCommunityMarketStatusMessage({
       description: outcomeLabel
         ? `${outcomeLabel} was the final outcome.`
         : isJackpotMarket
-          ? "This jackpot market has been resolved."
+          ? "This Community Prize has been resolved."
           : "This market has been officially resolved.",
     };
   }

@@ -1029,7 +1029,7 @@ function PredictionContrarianTile({
             <>
               <p className="mt-2 text-3xl font-mono font-bold tabular-nums">{pct}%</p>
               <p className="text-xs text-muted-foreground">
-                of your predictions were underdog calls (decimal odds &gt; 2.0)
+                of your predictions were underdog calls (implied chance under 50%)
                 <span className="ml-1 text-muted-foreground/80">
                   ({underdog} of {eligible})
                 </span>
@@ -1052,7 +1052,7 @@ function PredictionContrarianTile({
             </>
           ) : (
             <p className="mt-2 text-xs text-muted-foreground">
-              Your contrarian streak unlocks after {readyThreshold} predictions with priced odds.
+              Your contrarian streak unlocks after {readyThreshold} predictions with a price.
               You&apos;ve got {eligible} so far.
             </p>
           )}

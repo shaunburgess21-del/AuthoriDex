@@ -74,6 +74,13 @@ test("https content URLs keep query and hash", () => {
     },
   );
   assert.deepEqual(
+    contentPathFromUrl("https://voxdex.com/share/prediction/bet_123?utm_campaign=prediction_win"),
+    {
+      status: "navigate",
+      path: "/share/prediction/bet_123?utm_campaign=prediction_win",
+    },
+  );
+  assert.deepEqual(
     contentPathFromUrl("https://voxdex.com/share/bet/bet_123?utm_campaign=prediction_win"),
     {
       status: "navigate",
@@ -134,6 +141,7 @@ test("disallowed hosts and paths are ignored", () => {
     "https://voxdex.com/celebrity/abc",
     "https://voxdex.com/person",
     "https://voxdex.com/share/bet",
+    "https://voxdex.com/share/prediction",
     "https://voxdex.com/share/other/x",
     "https://voxdex.com/person/../admin",
     "not a url",

@@ -7,6 +7,7 @@ import {
   getRarityGlowColor,
   getRarityStyle,
 } from "@/lib/badge-icons";
+import { getBadge } from "@shared/badge-config";
 
 export interface BadgeCardData {
   key: string;
@@ -83,6 +84,9 @@ export function BadgeCard({
   showCategory = false,
   className,
 }: BadgeCardProps) {
+  const seed = getBadge(badge.key);
+  const displayName = seed?.name ?? badge.name;
+  const displayDescription = seed?.description ?? badge.description;
   const Icon = getBadgeIcon(badge.icon);
   const rarity = getRarityStyle(badge.rarity);
   const sz = SIZE_CLASSES[size];
@@ -132,9 +136,9 @@ export function BadgeCard({
           <div className="flex flex-wrap items-center gap-1.5">
             <span
               className={cn(sz.name, "leading-tight truncate")}
-              title={badge.name}
+              title={displayName}
             >
-              {badge.name}
+              {displayName}
             </span>
             <span
               className={cn(
@@ -158,7 +162,7 @@ export function BadgeCard({
             )}
           </div>
           <p className={cn(sz.description, "text-muted-foreground leading-snug")}>
-            {badge.description}
+            {displayDescription}
           </p>
           {badge.earned && (
             <div className="pt-1">

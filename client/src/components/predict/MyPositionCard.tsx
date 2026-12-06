@@ -415,7 +415,7 @@ function PositionHeader({
           </p>
           {!isVoid && (
             <p className="text-[11px] text-muted-foreground tabular-nums leading-none mt-0.5">
-              Payout <VoxText text={formatVox(settled.payout)} />
+              Reward <VoxText text={formatVox(settled.payout)} />
             </p>
           )}
         </div>
@@ -637,7 +637,7 @@ function EstimatedPayoutColumn({ atEntryPayout }: { atEntryPayout: number }) {
   return (
     <div className="text-right shrink-0 min-w-[5.5rem]">
       <p className="text-[10px] text-muted-foreground uppercase tracking-wide leading-none">
-        Payout if win
+        Reward if correct
       </p>
       <p
         className="font-mono font-semibold text-sm tabular-nums text-violet-600 dark:text-violet-400 leading-tight mt-0.5"

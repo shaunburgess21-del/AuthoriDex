@@ -152,7 +152,7 @@ export function renderRatesArticle(rates: HelpRates): string {
   });
 
   return `## Current numbers
-These are the live values the site uses right now. Quote them exactly. Your rank multiplies XP and Vox payouts by its earn rate.
+These are the live values the site uses right now. Quote them exactly. Your rank multiplies XP and Vox rewards by its earn rate.
 
 Signup grant: ${formatCount(rates.signupGrant)} Vox, once, when an account is created.
 Without an account, a visitor can cast up to ${rates.anonVoteBudget} votes before being asked to sign in. Those votes do not earn XP or Vox.

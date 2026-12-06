@@ -38,7 +38,7 @@ So that historical results stay intact, we keep and disassociate:
 
 Comment text is replaced with a neutral placeholder (`[deleted]`) so the thread can remain.
 
-The virtual credit ledger is an engineering audit log. Rows may remain because a profile that still has ledger entries cannot be removed. Identifying fields in those rows, in bet metadata, in audit snapshots, and in telemetry are cleared. Vox and predictions are not tax records.
+The virtual credit ledger is an engineering audit log. Rows may remain because a profile that still has ledger entries cannot be removed. Identifying fields in those rows, in prediction metadata, in audit snapshots, and in telemetry are cleared. Vox and predictions are not tax records.
 
 Opinion-poll suggestion text may remain when it is the suggested option rather than your name. The suggester username is cleared.
 

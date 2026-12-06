@@ -232,7 +232,7 @@ export function JackpotEntryModal({
         queryClient.invalidateQueries({ queryKey: ["/api/native-markets", marketId, "jackpot-taken-numbers"] });
         return;
       }
-      toast.error("Entry failed", { description: error.message || "Could not place jackpot entry" });
+      toast.error("Entry failed", { description: error.message || "Could not save your Community Prize entry" });
     },
   });
 
@@ -279,10 +279,10 @@ export function JackpotEntryModal({
         <DialogHeader>
           <DialogTitle className="flex items-center gap-2">
             <Crown className="h-5 w-5 text-amber-500" />
-            Weekly Jackpot Entry
+            Community Prize Entry
             <Popover>
               <PopoverTrigger asChild>
-                <button className="ml-auto inline-flex items-center justify-center rounded-full h-6 w-6 hover:bg-muted transition-colors" aria-label="How the Jackpot works">
+                <button className="ml-auto inline-flex items-center justify-center rounded-full h-6 w-6 hover:bg-muted transition-colors" aria-label="How the Community Prize works">
                   <HelpCircle className="h-4 w-4 text-amber-500/60" />
                 </button>
               </PopoverTrigger>
@@ -315,9 +315,9 @@ export function JackpotEntryModal({
         {!marketId ? (
           <div className="text-center py-6">
             <Crown className="h-10 w-10 text-muted-foreground mx-auto mb-3" />
-            <p className="font-semibold mb-1">No Jackpot Available</p>
+            <p className="font-semibold mb-1">No Community Prize Available</p>
             <p className="text-sm text-muted-foreground">
-              There is no active jackpot market for {person.name} this week. Check back soon!
+              There is no active Community Prize for {person.name} this week. Check back soon!
             </p>
           </div>
         ) : isCutoffPassed ? (
@@ -394,7 +394,7 @@ export function JackpotEntryModal({
               <p className="text-xs text-muted-foreground text-center" data-testid="text-jackpot-pool">
                 {userEntries.totalPool > 0 && (
                   <>
-                    Pool:{" "}
+                    Total Vox:{" "}
                     <span className="font-mono font-medium text-foreground">
                       <VoxText text={formatVox(userEntries.totalPool)} />
                     </span>
@@ -590,7 +590,7 @@ export function JackpotEntryModal({
               ) : (
                 <Crown className="h-4 w-4 mr-2" />
               )}
-              Enter Jackpot — <VoxMark />100
+              Enter Community Prize — <VoxMark />100
             </Button>
             <p className="text-[10px] text-muted-foreground/60 text-center -mt-0.5">
               Vox is VoxDex&apos;s virtual currency — no cash value.

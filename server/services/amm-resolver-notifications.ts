@@ -72,14 +72,14 @@ export function buildAmmResolutionNotification(
   if (won && profit > 0) {
     return {
       title: `${lead} won ${signedProfit}`,
-      body: `Resolved. Payout ${formatVox(payout)} (net ${signedProfit}).`,
+      body: `Resolved. Reward ${formatVox(payout)} (net ${signedProfit}).`,
     };
   }
 
   if (won) {
     return {
       title: `${lead} \u2014 stake returned`,
-      body: `Resolved. Payout ${formatVox(payout)} (net ${signedProfit}).`,
+      body: `Resolved. Reward ${formatVox(payout)} (net ${signedProfit}).`,
     };
   }
 

@@ -15,14 +15,14 @@ export interface RulesEntry {
 
 export const RULES_CONTENT: Record<string, RulesEntry> = {
   jackpot: {
-    title: "How the Weekly Jackpot Works",
-    description: "Predict the exact closing Trend Score for any person on the leaderboard. The closest guess wins the entire prize pool.",
+    title: "How the Community Prize Works",
+    description: "Predict the exact closing Trend Score for any person on the leaderboard. The closest guess wins the total Vox.",
     steps: [
       { icon: <Target className="h-4 w-4 text-amber-500" />, title: "Pick a Number", description: "Predict what this person's Trend Score will be when the market closes on Sunday at 23:59 UTC. The closer your guess, the better." },
       { icon: <Hash className="h-4 w-4 text-amber-500" />, title: "Your Number is Yours", description: "Every number can only be claimed by one person — first come, first served. Enter early in the week while the best numbers are still available." },
       { icon: <Crown className="h-4 w-4 text-amber-500" />, title: "Ꝟ100 Per Entry", description: "Each prediction costs Ꝟ100. You can enter multiple times with different numbers to improve your chances." },
-      { icon: <Clock className="h-4 w-4 text-amber-500" />, title: "Entries Close Friday 23:59 UTC", description: "You have until Friday at 23:59 UTC to enter. After that, the jackpot is locked and no more entries are accepted." },
-      { icon: <Trophy className="h-4 w-4 text-amber-500" />, title: "Closest Guess Wins", description: "When the market closes on Sunday, whoever predicted the closest score wins the entire pool. If two players are equally close, they split it equally." },
+      { icon: <Clock className="h-4 w-4 text-amber-500" />, title: "Entries Close Friday 23:59 UTC", description: "You have until Friday at 23:59 UTC to enter. After that, the Community Prize is locked and no more entries are accepted." },
+      { icon: <Trophy className="h-4 w-4 text-amber-500" />, title: "Closest Guess Wins", description: "When the market closes on Sunday, whoever predicted the closest score wins the total Vox. If two players are equally close, they split it equally." },
     ]
   },
   updown: {
@@ -65,7 +65,7 @@ export const RULES_CONTENT: Record<string, RulesEntry> = {
     title: "Welcome to Predictions",
     description: "Trade shares on the world's most talked-about people. Vox is virtual — climb the prediction leaderboard and prove you know who the world is paying attention to.",
     steps: [
-      { icon: <Crown className="h-4 w-4 text-amber-500" />, title: "Weekly Jackpot", description: "Guess the exact closing Trend Score for any person. Closest guess wins the pool. Entries close Friday 23:59 UTC." },
+      { icon: <Crown className="h-4 w-4 text-amber-500" />, title: "Community Prize", description: "Guess the exact closing Trend Score for any person. Closest guess wins the total Vox. Entries close Friday 23:59 UTC." },
       { icon: <TrendingUp className="h-4 w-4 text-violet-500" />, title: "Up or Down", description: "Buy UP or DOWN shares on whether someone's Trend Score finishes above or below their weekly baseline. Winning shares pay Ꝟ1 at close." },
       { icon: <Swords className="h-4 w-4 text-violet-500" />, title: "Head-to-Head", description: "Buy shares of the person you think will close higher. Trade in and out as news shifts the price." },
       { icon: <BarChart3 className="h-4 w-4 text-violet-500" />, title: "Category Races", description: "Buy shares of the biggest mover in each category. Whoever has the highest % gain in their Trend Score by Sunday wins." },

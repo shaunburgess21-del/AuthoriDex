@@ -308,9 +308,12 @@ function Router() {
         <Route path="/admin/announcements/legacy" component={AdminAnnouncementsPage} />
         <Route path="/admin" component={AdminDashboard} />
         <Route path="/how-it-works" component={HowItWorksPage} />
-        {/* Sprint 3: per-bet share URL. Bots are intercepted at the
-            Vercel edge and routed to the OG image endpoint; humans hit
-            this page which redirects to the canonical market page. */}
+        {/* Per-prediction share URL. New links use /share/prediction.
+            /share/bet stays so older links still resolve. Bots are
+            intercepted at the Vercel edge and routed to the OG image
+            endpoint; humans hit this page which redirects to the
+            canonical market page. */}
+        <Route path="/share/prediction/:betId" component={ShareBetRedirect} />
         <Route path="/share/bet/:betId" component={ShareBetRedirect} />
         <Route component={NotFound} />
       </Switch>

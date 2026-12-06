@@ -8926,7 +8926,7 @@ export async function registerRoutes(app: Express): Promise<Server> {
       res.json({ bets: formatted, offset, limit, hasMore: formatted.length === limit });
     } catch (error: any) {
       console.error("Error fetching user bets:", error.message);
-      res.status(500).json({ error: "Failed to fetch bets" });
+      res.status(500).json({ error: "Failed to load predictions" });
     }
   });
 
@@ -21216,7 +21216,7 @@ Write a single short, punchy tagline (max 12 words). Think newspaper sub-headlin
         (market.closeAt && new Date(market.closeAt) <= now) ||
         (market.endAt && new Date(market.endAt) <= now)
       ) {
-        return res.status(400).json({ error: "Betting is closed for this market" });
+        return res.status(400).json({ error: "Predictions are closed for this market" });
       }
 
       // Parimutuel sunset: every community market is AMM. The legacy
@@ -21226,7 +21226,7 @@ Write a single short, punchy tagline (max 12 words). Think newspaper sub-headlin
       // negative netShares on one outcome and the engine prices the
       // round-trip honestly).
       if (market.engine !== "amm") {
-        return res.status(400).json({ error: "Legacy parimutuel market — no longer accepting bets." });
+        return res.status(400).json({ error: "Legacy market — no longer accepting predictions." });
       }
 
       const { executeBuy } = await import("./services/amm-trades");
@@ -21275,7 +21275,7 @@ Write a single short, punchy tagline (max 12 words). Think newspaper sub-headlin
       });
     } catch (error: any) {
       console.error("[Open Markets] Bet error:", error);
-      res.status(500).json({ error: "Failed to place bet" });
+      res.status(500).json({ error: "Couldn't save your prediction" });
     }
   });
 
@@ -21332,7 +21332,7 @@ Write a single short, punchy tagline (max 12 words). Think newspaper sub-headlin
       // arm is gone too: AMM tracks netShares per entry so opposite-side
       // trades naturally hedge through the pool.
       if (market.engine !== "amm") {
-        return res.status(400).json({ error: "Legacy parimutuel market — no longer accepting bets." });
+        return res.status(400).json({ error: "Legacy market — no longer accepting predictions." });
       }
 
       const now = new Date();
@@ -21349,7 +21349,7 @@ Write a single short, punchy tagline (max 12 words). Think newspaper sub-headlin
         (market.closeAt && new Date(market.closeAt) <= now) ||
         (market.endAt && new Date(market.endAt) <= now)
       ) {
-        return res.status(400).json({ error: "Betting is closed for this market" });
+        return res.status(400).json({ error: "Predictions are closed for this market" });
       }
 
       const { parseSlippageBound } = await import("./services/amm-slippage");
@@ -21439,7 +21439,7 @@ Write a single short, punchy tagline (max 12 words). Think newspaper sub-headlin
       });
     } catch (error: any) {
       console.error("[Native Markets] Updown bet error:", error);
-      res.status(500).json({ error: "Failed to place bet" });
+      res.status(500).json({ error: "Couldn't save your prediction" });
     }
   });
 
@@ -21522,7 +21522,7 @@ Write a single short, punchy tagline (max 12 words). Think newspaper sub-headlin
       // fallback are gone — opposite-side trades hedge through the AMM
       // pool via netShares.
       if (market.engine !== "amm") {
-        return res.status(400).json({ error: "Legacy parimutuel market — no longer accepting bets." });
+        return res.status(400).json({ error: "Legacy market — no longer accepting predictions." });
       }
 
       const now = new Date();
@@ -21539,7 +21539,7 @@ Write a single short, punchy tagline (max 12 words). Think newspaper sub-headlin
         (market.closeAt && new Date(market.closeAt) <= now) ||
         (market.endAt && new Date(market.endAt) <= now)
       ) {
-        return res.status(400).json({ error: "Betting is closed for this market" });
+        return res.status(400).json({ error: "Predictions are closed for this market" });
       }
 
       if (actionType === "sell") {
@@ -21612,7 +21612,7 @@ Write a single short, punchy tagline (max 12 words). Think newspaper sub-headlin
       });
     } catch (error: any) {
       console.error("[Native Markets] Bet error:", error);
-      res.status(500).json({ error: "Failed to place bet" });
+      res.status(500).json({ error: "Couldn't save your prediction" });
     }
   });
 
@@ -21757,14 +21757,14 @@ Write a single short, punchy tagline (max 12 words). Think newspaper sub-headlin
         .limit(1);
 
       if (!market) {
-        return res.status(404).json({ error: "Jackpot market not found or not open" });
+        return res.status(404).json({ error: "Community Prize market not found or not open" });
       }
 
       const now = new Date();
       const bettingCutoff = getWeeklyBettingCutoff(market.endAt!);
       if (now > bettingCutoff) {
         return res.status(400).json({
-          error: "Jackpot entries close on Friday at 23:59 UTC. This jackpot is now locked.",
+          error: "Community Prize entries close on Friday at 23:59 UTC. This Community Prize is now locked.",
           bettingCutoff: bettingCutoff.toISOString(),
         });
       }
@@ -21991,7 +21991,7 @@ Write a single short, punchy tagline (max 12 words). Think newspaper sub-headlin
         }
       }
       console.error("[Jackpot] Bet error:", error);
-      res.status(500).json({ error: "Failed to place jackpot entry" });
+      res.status(500).json({ error: "Couldn't save your Community Prize entry" });
     }
   });
 
@@ -22007,7 +22007,7 @@ Write a single short, punchy tagline (max 12 words). Think newspaper sub-headlin
         .limit(1);
 
       if (!market) {
-        return res.status(404).json({ error: "Jackpot market not found" });
+        return res.status(404).json({ error: "Community Prize market not found" });
       }
 
       const userBets = await db
@@ -22053,7 +22053,7 @@ Write a single short, punchy tagline (max 12 words). Think newspaper sub-headlin
       });
     } catch (error: any) {
       console.error("[Jackpot] Entries error:", error);
-      res.status(500).json({ error: "Failed to fetch jackpot entries" });
+      res.status(500).json({ error: "Couldn't load Community Prize entries" });
     }
   });
 

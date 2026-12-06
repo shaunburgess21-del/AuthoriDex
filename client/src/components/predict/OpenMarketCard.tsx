@@ -687,7 +687,7 @@ function MultiMarketEntryRow({
         </div>
         {showEntryPool && (
           <div className="text-[10px] text-muted-foreground mt-0.5 tabular-nums">
-            {voxWord(entryPool)} in pool
+            {voxWord(entryPool)} staked
             {hasPendingBet && userStake > 0 ? <VoxText text={` · Your stake ${formatVox(userStake)}`} /> : ""}
           </div>
         )}

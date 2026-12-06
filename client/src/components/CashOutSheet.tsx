@@ -413,7 +413,7 @@ export function CashOutSheet({
                 data-testid="text-cashout-flat-entry-hint"
               >
                 Your entry price matches the market — profit from cashing out
-                comes when the odds move further in your favor after you buy.
+                comes when the chance moves further in your favor after you buy.
               </p>
             )}
 

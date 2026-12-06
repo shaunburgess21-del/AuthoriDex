@@ -18,7 +18,7 @@ test("jackpot win with profit → market-first title", () => {
   assert.equal(out.title, "You won! Celebrity score pool — +Ꝟ370");
   assert.match(out.body, /Congrats!/);
   assert.match(out.body, /Closed at 42/);
-  assert.match(out.body, /Payout Ꝟ470/);
+  assert.match(out.body, /Reward Ꝟ470/);
 });
 
 test("jackpot win break-even → stake returned title", () => {
@@ -40,6 +40,6 @@ test("jackpot loss → market in title", () => {
     actualScore: 99,
     stake: 25,
   });
-  assert.equal(out.title, "Weekly jackpot jackpot didn't land");
+  assert.equal(out.title, "Weekly jackpot Community Prize didn't land");
   assert.equal(out.body, "Closed at 99. Lost Ꝟ25.");
 });

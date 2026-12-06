@@ -59,7 +59,7 @@ function CelebritySearchModal({
             <Crown className="h-5 w-5 text-amber-500" />
             Select Celebrity
           </DialogTitle>
-          <DialogDescription>Choose who you want to predict for the Weekly Jackpot</DialogDescription>
+          <DialogDescription>Choose who you want to predict for the Community Prize</DialogDescription>
         </DialogHeader>
 
         <div className="px-4 py-3 border-b">
@@ -292,7 +292,7 @@ export function WeeklyJackpotHero(props: WeeklyJackpotHeroProps) {
         data-testid={isProfile ? "button-profile-predict-score" : "button-enter-jackpot"}
       >
         <Crown className="h-5 w-5 mr-2" />
-        Enter Jackpot — <VoxMark />100
+        Enter Community Prize — <VoxMark />100
       </Button>
     );
   };
@@ -333,7 +333,7 @@ export function WeeklyJackpotHero(props: WeeklyJackpotHeroProps) {
             <div className="flex items-center gap-2 mb-3">
               <Crown className="h-6 w-6 text-amber-500" />
               <Badge className="bg-amber-500/25 dark:bg-amber-500/20 text-amber-700 dark:text-amber-500 border-amber-500/50 dark:border-amber-500/40">
-                WEEKLY JACKPOT
+                COMMUNITY PRIZE
               </Badge>
               <Badge
                 className={statusBadgeClass}
@@ -348,7 +348,7 @@ export function WeeklyJackpotHero(props: WeeklyJackpotHeroProps) {
                     size="icon"
                     className="h-7 w-7 text-amber-500/60 hover:text-amber-500"
                     onClick={onRulesClick}
-                    aria-label="How the Jackpot works"
+                    aria-label="How the Community Prize works"
                   >
                     <HelpCircle className="h-4 w-4" />
                   </Button>
@@ -359,7 +359,7 @@ export function WeeklyJackpotHero(props: WeeklyJackpotHeroProps) {
 
             <div className="mb-4">{personRow}</div>
 
-            <p className="text-sm text-muted-foreground mb-2 max-w-md mx-auto lg:mx-0">Predict the exact Trend Score. Closest wins the jackpot!</p>
+            <p className="text-sm text-muted-foreground mb-2 max-w-md mx-auto lg:mx-0">Predict the exact Trend Score. Closest wins the Community Prize!</p>
 
             <MarketCycleStrip
               bettingCutoff={jackpotMarket?.bettingCutoff ?? null}
@@ -405,7 +405,7 @@ export function WeeklyJackpotHero(props: WeeklyJackpotHeroProps) {
             )}
             <div className="flex w-full flex-col items-start gap-1 lg:items-end">
               <p className="text-sm font-semibold text-amber-500 lg:text-right">
-                Pool: <VoxMark />{poolSize > 0 ? poolSize.toLocaleString() : "0"}
+                Total Vox: <VoxMark />{poolSize > 0 ? poolSize.toLocaleString() : "0"}
               </p>
               {entryCount > 0 && (
                 <p className="text-xs text-muted-foreground lg:text-right">

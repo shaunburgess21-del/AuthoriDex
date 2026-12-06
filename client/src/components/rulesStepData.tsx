@@ -196,12 +196,12 @@ export const PREDICT_RULES_STEPS: Record<string, RulesStepConfig> = {
       {
         icon: <Coins />,
         headline: "Stake Vox, Win More",
-        body: "Every prediction costs Vox. Get it right and you win a share of the pool. Vox is virtual — no real money.",
+        body: "Every prediction costs Vox. Get it right and you win a share of the total Vox. Vox is virtual — no real money.",
       },
       {
         icon: <LayoutGrid />,
         headline: "Five Ways to Play",
-        body: "Weekly Jackpot, Up or Down, Head-to-Head, Category Races, and World Markets. Each has different rules and rewards.",
+        body: "Community Prize, Up or Down, Head-to-Head, Category Races, and World Markets. Each has different rules and rewards.",
       },
       {
         icon: <Trophy />,
@@ -233,12 +233,12 @@ export const PREDICT_RULES_STEPS: Record<string, RulesStepConfig> = {
   },
   jackpot: {
     accent: "amber",
-    ctaLabel: "Enter the Jackpot →",
+    ctaLabel: "Enter the Community Prize →",
     steps: [
       {
         icon: <Target />,
         headline: "Guess the Exact Score",
-        body: "Predict what a celebrity's Trend Score will be at Sunday close. Closest guess wins the entire pool.",
+        body: "Predict what a celebrity's Trend Score will be at Sunday close. Closest guess wins the total Vox.",
       },
       {
         icon: <Lock />,
@@ -253,7 +253,7 @@ export const PREDICT_RULES_STEPS: Record<string, RulesStepConfig> = {
       {
         icon: <Clock />,
         headline: "Entries Close Friday",
-        body: "All entries lock at Friday 23:59 UTC. The closest guess at Sunday close wins the pool.",
+        body: "All entries lock at Friday 23:59 UTC. The closest guess at Sunday close wins the total Vox.",
       },
     ],
   },

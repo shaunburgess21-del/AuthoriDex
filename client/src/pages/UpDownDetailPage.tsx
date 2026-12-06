@@ -373,7 +373,7 @@ export default function UpDownDetailPage() {
         // page if `betId` is missing (defensive — every AMM trade has
         // a betId, but pari rows during the legacy window may not).
         const shareUrl = data?.betId
-          ? `${origin}/share/bet/${data.betId}`
+          ? `${origin}/share/prediction/${data.betId}`
           : `${origin}${pathname}`;
         const fallbackText = `I just backed ${pendingSelection.choice} on "${hydrated.personName}: Up or Down?" on VoxDex!\n${shareUrl}`;
         showVoteToast("updown", "Prediction placed!", {
@@ -460,7 +460,7 @@ export default function UpDownDetailPage() {
         // refers to the *sell* bet row that executeSell wrote, so the
         // preview renders the amber "SOLD" variant.
         const shareUrl = data?.betId
-          ? `${origin}/share/bet/${data.betId}`
+          ? `${origin}/share/prediction/${data.betId}`
           : `${origin}${pathname}`;
         const fallbackText = `Just took ${voxWord(proceeds)} off the table on "${hydrated.personName}: Up or Down?" on VoxDex!\n${shareUrl}`;
         showVoteToast("updown", "Cashed out", {

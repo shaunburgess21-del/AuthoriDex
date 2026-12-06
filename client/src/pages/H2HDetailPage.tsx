@@ -395,7 +395,7 @@ export default function H2HDetailPage() {
         // Sprint 3: per-bet share URL so the H2H preview shows the
         // picked candidate + price chip in chat clients.
         const shareUrl = data?.betId
-          ? `${origin}/share/bet/${data.betId}`
+          ? `${origin}/share/prediction/${data.betId}`
           : `${origin}${pathname}`;
         const fallbackText = `I just backed ${picked.name} on "${hydrated.title}" on VoxDex!\n${shareUrl}`;
         showVoteToast("h2h", "Prediction placed!", {
@@ -484,7 +484,7 @@ export default function H2HDetailPage() {
         const pathname = typeof window !== "undefined" ? window.location.pathname : "";
         // Sprint 3: per-bet share URL points at the sell bet row.
         const shareUrl = data?.betId
-          ? `${origin}/share/bet/${data.betId}`
+          ? `${origin}/share/prediction/${data.betId}`
           : `${origin}${pathname}`;
         const fallbackText = `Just took ${voxWord(proceeds)} off the table on "${hydrated.title}" on VoxDex!\n${shareUrl}`;
         showVoteToast("h2h", "Cashed out", {

@@ -263,11 +263,11 @@ export function WeeklyWrapEmail({
 
       {jackpot ? (
         <Section style={blockStyle}>
-          <Text style={blockHeadingStyle}>Weekly Jackpot</Text>
+          <Text style={blockHeadingStyle}>Community Prize</Text>
           <Text style={typography.body}>
             {jackpot.won && jackpot.profit > 0
-              ? `Your Jackpot ticket paid out +${voxWord(jackpot.profit)} this week.`
-              : `Your ${voxWord(Math.abs(jackpot.profit))} Jackpot ticket didn't hit this week. Better luck next week.`}
+              ? `Your Community Prize entry won +${voxWord(jackpot.profit)} this week.`
+              : `Your ${voxWord(Math.abs(jackpot.profit))} Community Prize entry didn't hit this week. Better luck next week.`}
           </Text>
         </Section>
       ) : null}

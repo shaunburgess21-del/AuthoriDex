@@ -110,7 +110,7 @@ function ChartTooltip({ active, payload, baseline }: any) {
       )}
       {typeof upProb === "number" && (
         <p className="font-mono text-cyan-600 dark:text-cyan-400">
-          <span className="text-muted-foreground/80 font-normal">UP odds </span>
+          <span className="text-muted-foreground/80 font-normal">UP chance </span>
           {Math.round(upProb * 100)}%
         </p>
       )}
@@ -356,7 +356,7 @@ export function OutcomePathChart({
                 strokeDasharray="3 2"
               />
             </svg>
-            UP odds
+            UP chance
           </span>
           {userBetMarker && (
             <span className="flex items-center gap-1">
@@ -387,7 +387,7 @@ export function OutcomePathChart({
                   strokeDasharray="3 2"
                 />
               </svg>
-              Entry odds ({userBetMarker.entryProbDisplayPct}%)
+              Entry chance ({userBetMarker.entryProbDisplayPct}%)
             </span>
           )}
         </p>

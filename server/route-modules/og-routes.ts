@@ -632,7 +632,7 @@ function deriveBetShareCopy(bet: BetShareRow): {
     badgeAccent: direction,
     title: hero,
     subtitle: payout > 0
-      ? `${stake.toLocaleString()} cr backing ${entryLabel} · est. payout ${payout.toLocaleString()}`
+      ? `${stake.toLocaleString()} cr backing ${entryLabel} · est. reward ${payout.toLocaleString()}`
       : `${stake.toLocaleString()} cr backing ${entryLabel}`,
   };
 }

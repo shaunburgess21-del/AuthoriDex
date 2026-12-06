@@ -37,6 +37,7 @@ export const config = {
     "/markets/:slug",
     "/person/:id",
     "/celebrity/:id",
+    "/share/prediction/:betId",
     "/share/bet/:betId",
     "/insights",
     "/explore",

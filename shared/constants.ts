@@ -3,7 +3,7 @@ export const MARKET_TYPE_LABELS: Record<string, string> = {
   updown: "Weekly Up/Down",
   h2h: "Head-to-Head Battles",
   gainer: "Category Races",
-  jackpot: "Weekly Jackpot",
+  jackpot: "Community Prize",
 };
 
 export function getMarketTypeLabel(marketType: string): string {

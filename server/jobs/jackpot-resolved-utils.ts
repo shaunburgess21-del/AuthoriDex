@@ -44,7 +44,7 @@ export function buildJackpotResolvedWinNotification(
       : `You won! ${marketTitle} \u2014 stake returned`;
   const body =
     `Congrats! Closed at ${actualScore}. You predicted ${predictedScore} (off by ${diff}). ` +
-    `Payout ${formatVox(payout)} (net ${signedProfit}).`;
+    `Reward ${formatVox(payout)} (net ${signedProfit}).`;
   return { title, body };
 }
 
@@ -53,7 +53,7 @@ export function buildJackpotResolvedLossNotification(
 ): JackpotResolvedNotificationOutput {
   const { marketTitle, actualScore, stake } = input;
   return {
-    title: `${marketTitle} jackpot didn't land`,
+    title: `${marketTitle} Community Prize didn't land`,
     body: `Closed at ${actualScore}. Lost ${formatVox(stake)}.`,
   };
 }
