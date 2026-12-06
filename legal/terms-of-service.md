@@ -13,7 +13,7 @@ VoxDex is a social entertainment platform that tracks public attention and trend
 - View **trend scores** and rankings derived from publicly available signals such as news coverage, search volume, and online discussion
 - **Vote** on matchups, sentiment polls, and opinion polls
 - Make **predictions** about future trend movements, outcomes, and events using in-app Vox (our virtual currency, formerly referred to as "credits")
-- Participate in **prediction markets** including Up/Down markets, Head-to-Head markets, Category Races, Weekly Jackpots, and World Markets
+- Participate in **prediction markets** including Up/Down markets, Head-to-Head markets, Category Races, the Community Prize, and World Markets
 - Earn experience points, ranks, and visibility on leaderboards based on your activity and accuracy
 
 **VoxDex is provided for entertainment purposes only.** It is not a financial product, a gambling product, an investment platform, or a source of advice of any kind.
@@ -124,7 +124,7 @@ If you believe content on the Service infringes your intellectual property right
 
 ## 10. No purchases or payments
 
-The Service is currently free to use. VoxDex does not sell Vox, accept payments, or offer any paid features. All Vox is granted at no cost — through the signup grant, engagement rewards, and prediction payouts — and, as set out in Section 3, has no cash value.
+The Service is currently free to use. VoxDex does not sell Vox, accept payments, or offer any paid features. All Vox is granted at no cost — through the signup grant, engagement rewards, and prediction rewards — and, as set out in Section 3, has no cash value.
 
 If we introduce paid features in the future, they will be governed by updated or additional terms, and we will give you reasonable notice before any such changes take effect.
 
@@ -148,7 +148,7 @@ We are not liable for any loss arising from Service unavailability.
 - That the Service will meet your expectations or specific needs
 - That any defects in the Service will be corrected
 
-**The Service is not a source of professional advice.** Information presented on VoxDex — including trend scores, prediction-market odds, comments, and analysis — is for entertainment only. It is not investment advice, financial advice, legal advice, or professional advice of any kind. Do not rely on the Service to make decisions that have real-world consequences.
+**The Service is not a source of professional advice.** Information presented on VoxDex — including trend scores, prediction prices, comments, and analysis — is for entertainment only. It is not investment advice, financial advice, legal advice, or professional advice of any kind. Do not rely on the Service to make decisions that have real-world consequences.
 
 ## 13. Limitation of liability
 

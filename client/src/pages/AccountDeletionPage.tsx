@@ -1,7 +1,7 @@
 import accountDeletionMarkdown from "../../../legal/account-deletion.md?raw";
 import { LegalDocumentPage } from "@/components/legal/LegalDocumentPage";
 
-const LAST_UPDATED = "October 3, 2026";
+const LAST_UPDATED = "December 6, 2026";
 
 /**
  * Public, unauthenticated explanation of account deletion.

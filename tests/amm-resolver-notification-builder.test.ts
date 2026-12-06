@@ -15,7 +15,7 @@ test("won + positive payout → market-first title with signed profit", () => {
   });
   assert.ok(built, "expected a notification, got null");
   assert.equal(built!.title, "Vladimir Putin: Up or Down? won +Ꝟ107");
-  assert.equal(built!.body, "Resolved. Payout Ꝟ207 (net +Ꝟ107).");
+  assert.equal(built!.body, "Resolved. Reward Ꝟ207 (net +Ꝟ107).");
 });
 
 test("won + positive payout with large numbers uses en-US thousands separator", () => {
@@ -27,7 +27,7 @@ test("won + positive payout with large numbers uses en-US thousands separator", 
   });
   assert.ok(built);
   assert.equal(built!.title, "Jake Paul vs KSI won +Ꝟ7,345");
-  assert.equal(built!.body, "Resolved. Payout Ꝟ12,345 (net +Ꝟ7,345).");
+  assert.equal(built!.body, "Resolved. Reward Ꝟ12,345 (net +Ꝟ7,345).");
 });
 
 test("lost → market-first title; distinct per market on resolution nights", () => {
@@ -75,7 +75,7 @@ test("gainer win with contextLabel leads title with candidate pick", () => {
     built!.title,
     "Clavicular · Category Race: Streaming won +Ꝟ100",
   );
-  assert.equal(built!.body, "Resolved. Payout Ꝟ200 (net +Ꝟ100).");
+  assert.equal(built!.body, "Resolved. Reward Ꝟ200 (net +Ꝟ100).");
 });
 
 test("won-but-fully-sold without pre-close proceeds (back-compat) → suppressed (null)", () => {
@@ -166,7 +166,7 @@ test("won + payout === stake (parity buy) → stake returned title", () => {
   });
   assert.ok(built, "expected a notification, got null");
   assert.equal(built!.title, "Parity buy market — stake returned");
-  assert.equal(built!.body, "Resolved. Payout Ꝟ200 (net Ꝟ0).");
+  assert.equal(built!.body, "Resolved. Reward Ꝟ200 (net Ꝟ0).");
 });
 
 test("won + payout=0 must NOT trigger stake-returned branch", () => {

@@ -100,7 +100,7 @@ function marketTypeLabel(marketType: string): string {
     h2h: "Head-to-Head",
     race: "Category Races",
     gainer: "Category Races",
-    jackpot: "Weekly Jackpot",
+    jackpot: "Community Prize",
     community: "World Markets",
   };
   return labels[key] ?? (marketType.charAt(0).toUpperCase() + marketType.slice(1));
@@ -778,7 +778,7 @@ function PredictorDemographicsTile({ timeWindow }: { timeWindow: DemographicWind
       metrics={[
         { key: "primary", label: "Predictors", centerSubtitle: "predictors" },
         { key: "secondary", label: "Predictions", centerSubtitle: "predictions" },
-        { key: "tertiary", label: "Volume", centerSubtitle: "wagered" },
+        { key: "tertiary", label: "Volume", centerSubtitle: "Vox staked" },
       ]}
       formatMetricValue={(value, metric) => {
         if (metric === "tertiary") return formatVoxCompact(value) ?? formatVox(value);
@@ -802,7 +802,7 @@ function PredictorDemographicsTile({ timeWindow }: { timeWindow: DemographicWind
             <span className="font-semibold text-foreground tabular-nums">
               <VoxText text={formatVoxCompact(chart.totalTertiary) ?? formatVox(chart.totalTertiary)} />
             </span>{" "}
-            wagered
+            Vox staked
           </span>
         </div>
       )}
@@ -855,7 +855,7 @@ export function PredictTab() {
               <AlarmClock className="h-4 w-4 text-amber-500" /> Closing soon
             </span>
           }
-          description="Markets where the betting window shuts in under 48 hours."
+          description="Markets where the prediction window shuts in under 48 hours."
         >
           <ClosingSoonTile />
         </InsightsSection>
@@ -909,14 +909,14 @@ export function PredictTab() {
               <ArrowUpDown className="h-4 w-4 text-blue-500" /> Biggest movers
             </span>
           }
-          description="Markets where prices moved the most in the last 24 hours as bettors changed their conviction."
+          description="Markets where prices moved the most in the last 24 hours as predictors changed their conviction."
         >
           <MoversTile />
         </InsightsSection>
 
         <InsightsSection
           tab="predict"
-          title="Live bet feed"
+          title="Live prediction feed"
           description="Latest activity across all prediction markets."
         >
           <LiveBetFeedTile />

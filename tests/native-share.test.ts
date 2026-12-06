@@ -62,6 +62,11 @@ test("android rewrites webview share URLs to https://voxdex.com and keeps query 
     ],
     [
       "https://localhost",
+      "https://localhost/share/prediction/bet_123?utm_source=voxdex&utm_medium=share&utm_campaign=prediction_win",
+      "https://voxdex.com/share/prediction/bet_123?utm_source=voxdex&utm_medium=share&utm_campaign=prediction_win",
+    ],
+    [
+      "https://localhost",
       "https://localhost/share/bet/bet_123?utm_source=voxdex&utm_medium=share&utm_campaign=prediction_win",
       "https://voxdex.com/share/bet/bet_123?utm_source=voxdex&utm_medium=share&utm_campaign=prediction_win",
     ],
@@ -113,10 +118,10 @@ test("android does not rewrite other hosts, ports, or userinfo", () => {
 
 test("share text rewrites embedded webview links and leaves the sentence", () => {
   const input =
-    'I just backed Up on "Ada" on VoxDex!\nhttps://localhost/share/bet/bet_123?utm_source=voxdex&utm_medium=share&utm_campaign=prediction_win';
+    'I just backed Up on "Ada" on VoxDex!\nhttps://localhost/share/prediction/bet_123?utm_source=voxdex&utm_medium=share&utm_campaign=prediction_win';
   assert.equal(
     toPublicShareText(input, androidLocalhost),
-    'I just backed Up on "Ada" on VoxDex!\nhttps://voxdex.com/share/bet/bet_123?utm_source=voxdex&utm_medium=share&utm_campaign=prediction_win',
+    'I just backed Up on "Ada" on VoxDex!\nhttps://voxdex.com/share/prediction/bet_123?utm_source=voxdex&utm_medium=share&utm_campaign=prediction_win',
   );
   assert.equal(
     toPublicShareText("see https://localhost.evil.com/phish", androidLocalhost),
@@ -164,10 +169,10 @@ test("iOS rewrites webview share URLs without using the Android sheet flag", () 
     "https://localhost:8443/person/abc",
   );
   const sentence =
-    'I just backed Up on "Ada" on VoxDex!\ncapacitor://localhost/share/bet/bet_123?utm_source=voxdex&utm_medium=share&utm_campaign=prediction_win';
+    'I just backed Up on "Ada" on VoxDex!\ncapacitor://localhost/share/prediction/bet_123?utm_source=voxdex&utm_medium=share&utm_campaign=prediction_win';
   assert.equal(
     toPublicShareText(sentence, iosWebView),
-    'I just backed Up on "Ada" on VoxDex!\nhttps://voxdex.com/share/bet/bet_123?utm_source=voxdex&utm_medium=share&utm_campaign=prediction_win',
+    'I just backed Up on "Ada" on VoxDex!\nhttps://voxdex.com/share/prediction/bet_123?utm_source=voxdex&utm_medium=share&utm_campaign=prediction_win',
   );
   assert.equal(toPublicShareText(sentence, webLocalhost), sentence);
   assert.equal(iosWebView.nativeAndroid, false);

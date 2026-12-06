@@ -48,7 +48,7 @@ const MARKET_BADGE: Record<string, { label: string; className: string }> = {
   gainer:    { label: "Race",    className: "bg-amber-500/15 text-amber-600 dark:text-amber-400" },
   race:      { label: "Race",    className: "bg-amber-500/15 text-amber-600 dark:text-amber-400" },
   community: { label: "World",   className: "bg-emerald-500/15 text-emerald-600 dark:text-emerald-400" },
-  jackpot:   { label: "Jackpot", className: "bg-yellow-500/15 text-yellow-600 dark:text-yellow-400" },
+  jackpot:   { label: "Prize", className: "bg-yellow-500/15 text-yellow-600 dark:text-yellow-400" },
 };
 
 export default function TownSquarePage() {

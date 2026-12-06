@@ -26,6 +26,7 @@ const CONTENT_PREFIXES = [
   "/predict/h2h/",
   "/predict/race/",
   "/markets/",
+  "/share/prediction/",
   "/share/bet/",
   "/u/",
 ] as const;

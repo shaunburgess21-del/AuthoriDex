@@ -8,7 +8,7 @@ import { shouldAutoToast } from "@/lib/notifications/registry";
 import { ToastBurstCoalescer } from "@/lib/notifications/toast-burst-coalesce";
 import { useInvalidateNotifications } from "@/hooks/useNotifications";
 import { dispatchRankUp } from "@/lib/rank-up-events";
-import { STREAK_BADGE_KEYS } from "@shared/badge-config";
+import { getBadge, STREAK_BADGE_KEYS } from "@shared/badge-config";
 import { BadgeToast, BADGE_TOAST_WIDTH_CSS } from "@/components/BadgeToast";
 import { TOAST_RICH_DURATION_MS } from "@/lib/toast-policy";
 import { createElement, type CSSProperties } from "react";
@@ -189,15 +189,16 @@ export function useNotificationsRealtime(): void {
                 const badgeKey = meta?.badgeKey
                   ? String(meta.badgeKey)
                   : null;
-                const badgeName = meta?.badgeName
-                  ? String(meta.badgeName)
-                  : row.title.replace(/^New badge:\s*/i, "");
+                const seed = badgeKey ? getBadge(badgeKey) : undefined;
+                const badgeName = seed?.name
+                  ?? (meta?.badgeName
+                    ? String(meta.badgeName)
+                    : row.title.replace(/^New badge:\s*/i, ""));
                 const rarity = meta?.rarity ? String(meta.rarity) : "COMMON";
                 const icon = meta?.icon ? String(meta.icon) : "award";
                 const description =
-                  (meta?.description ? String(meta.description) : null) ||
-                  row.body ||
-                  null;
+                  seed?.description
+                  ?? ((meta?.description ? String(meta.description) : null) || row.body || null);
                 const delay =
                   badgeKey && STREAK_BADGE_KEYS.has(badgeKey) ? 4000 : 0;
                 const fire = () => {

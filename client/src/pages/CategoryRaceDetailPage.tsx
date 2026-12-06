@@ -372,7 +372,7 @@ export default function CategoryRaceDetailPage() {
         const origin = typeof window !== "undefined" ? window.location.origin : "";
         const pathname = typeof window !== "undefined" ? window.location.pathname : "";
         const shareUrl = data?.betId
-          ? `${origin}/share/bet/${data.betId}`
+          ? `${origin}/share/prediction/${data.betId}`
           : `${origin}${pathname}`;
         const fallbackText = `I just backed ${candidate.name} in the ${categoryLabel} Race on VoxDex!\n${shareUrl}`;
         showVoteToast("gainer", "Shares purchased", {
@@ -949,7 +949,7 @@ export default function CategoryRaceDetailPage() {
                 <PredictDetailSectionHeader
                   icon={Activity}
                   title="Market Price This Week"
-                  subtitle="How crowd odds shifted over the past week"
+                  subtitle="How the crowd's chance shifted over the past week"
                   accent="live"
                 />
                 <AmmPriceHistoryChart

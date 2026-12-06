@@ -26,7 +26,7 @@ const DETAIL_PATTERNS: RegExp[] = [
   /^\/predict\/race\/[^/]+\/?$/,
   /^\/markets\/[^/]+\/?$/,
   /^\/(?:person|celebrity)\/[^/]+\/?$/,
-  /^\/share\/bet\/[^/]+\/?$/,
+  /^\/share\/(?:prediction|bet)\/[^/]+\/?$/,
   /^\/insights\/?$/,
   /^\/explore\/?$/,
 ];
@@ -80,7 +80,7 @@ export function ogHtmlPathForSpaPath(pathname: string): string | null {
     [/^\/predict\/race\/([^/]+)\/?$/, (slug) => `/api/og/predict/race/${encodeURIComponent(slug)}`],
     [/^\/markets\/([^/]+)\/?$/, (slug) => `/api/og/markets/${encodeURIComponent(slug)}`],
     [/^\/(?:person|celebrity)\/([^/]+)\/?$/, (id) => `/api/og/person/${encodeURIComponent(id)}`],
-    [/^\/share\/bet\/([^/]+)\/?$/, (id) => `/api/og/share/bet/${encodeURIComponent(id)}`],
+    [/^\/share\/(?:prediction|bet)\/([^/]+)\/?$/, (id) => `/api/og/share/bet/${encodeURIComponent(id)}`],
     [/^\/insights\/?$/, () => `/api/og/insights?path=${encodeURIComponent("/insights")}`],
     [/^\/explore\/?$/, () => `/api/og/insights?path=${encodeURIComponent("/explore")}`],
   ];

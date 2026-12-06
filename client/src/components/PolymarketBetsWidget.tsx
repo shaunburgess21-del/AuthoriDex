@@ -93,7 +93,7 @@ export function PolymarketBetsWidget({ personName }: PolymarketBetsWidgetProps) 
   if (isLoading) {
     return (
       <div className="mt-12" data-testid="section-polymarket-bets">
-        <h2 className="text-2xl font-serif font-bold mb-6">Polymarket Bets</h2>
+        <h2 className="text-2xl font-serif font-bold mb-6">Polymarket markets</h2>
         <div className="space-y-3">
           {[1, 2, 3].map((i) => (
             <Card key={i} className="p-4">
@@ -109,7 +109,7 @@ export function PolymarketBetsWidget({ personName }: PolymarketBetsWidgetProps) 
   if (error) {
     return (
       <div className="mt-12" data-testid="section-polymarket-bets">
-        <h2 className="text-2xl font-serif font-bold mb-6">Polymarket Bets</h2>
+        <h2 className="text-2xl font-serif font-bold mb-6">Polymarket markets</h2>
         <Card className="p-6 text-center border-dashed">
           <p className="text-muted-foreground">{error}</p>
         </Card>
@@ -120,7 +120,7 @@ export function PolymarketBetsWidget({ personName }: PolymarketBetsWidgetProps) 
   if (markets.length === 0) {
     return (
       <div className="mt-12" data-testid="section-polymarket-bets">
-        <h2 className="text-2xl font-serif font-bold mb-6">Polymarket Bets</h2>
+        <h2 className="text-2xl font-serif font-bold mb-6">Polymarket markets</h2>
         <Card className="p-6 text-center border-dashed">
           <TrendingUp className="h-8 w-8 mx-auto mb-3 text-muted-foreground" />
           <p className="text-muted-foreground">
@@ -134,7 +134,7 @@ export function PolymarketBetsWidget({ personName }: PolymarketBetsWidgetProps) 
   return (
     <div className="mt-12" data-testid="section-polymarket-bets">
       <div className="flex items-center justify-between mb-6">
-        <h2 className="text-2xl font-serif font-bold">Polymarket Bets</h2>
+        <h2 className="text-2xl font-serif font-bold">Polymarket markets</h2>
         <Badge variant="outline" className="text-xs">
           <TrendingUp className="h-3 w-3 mr-1" />
           Live Markets

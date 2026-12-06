@@ -12,7 +12,7 @@ export const FIRST_TO_PREDICT = "Be the first to predict";
  * trader count, not volume. It is not shown once anyone has predicted
  * — equal prices can still be a real result.
  */
-export const OPENING_ODDS_NOTE = "Odds start equal until people predict.";
+export const OPENING_ODDS_NOTE = "Chances start equal until people predict.";
 
 export function traderCountLabel(
   count: number,

@@ -886,7 +886,7 @@ export function StakeModal({
                   <div className="min-w-0 flex-1">
                     <div className="flex items-center gap-1.5">
                       <p className="text-[10px] font-semibold uppercase tracking-wide text-muted-foreground">
-                        PAYOUT IF WIN
+                        REWARD IF CORRECT
                       </p>
                       {/* Live indicator: shown only when parent passed a
                           fresh ammState via `liveAmmState`. Pulsing dot
@@ -972,7 +972,7 @@ export function StakeModal({
 
                 {!hasBuyQuote && !(ammEntryPrice > 0) && (
                   <p className="text-[11px] text-muted-foreground/70 italic border-t border-violet-500/15 pt-1.5">
-                    Enter at least <VoxText text={formatVox(MIN_STAKE)} /> to see your potential payout.
+                    Enter at least <VoxText text={formatVox(MIN_STAKE)} /> to see your potential reward.
                   </p>
                 )}
 

@@ -479,7 +479,7 @@ function deriveBetShareCopy(bet: BetShareRow): {
     title: hero,
     subtitle:
       payout > 0
-        ? `${stake.toLocaleString()} cr backing ${entryLabel} · est. payout ${payout.toLocaleString()}`
+        ? `${stake.toLocaleString()} cr backing ${entryLabel} · est. reward ${payout.toLocaleString()}`
         : `${stake.toLocaleString()} cr backing ${entryLabel}`,
   };
 }
@@ -593,9 +593,9 @@ export async function resolveNativePredictOg(
     chips = enriched?.chips;
   } else {
     const personName = await lookupPersonName(market.personId);
-    cardTitle = personName ? `${personName} Jackpot` : "Weekly Jackpot";
-    subtitle = "Pick a Trend Score number, win the pool if you're closest.";
-    badge = "Jackpot";
+    cardTitle = personName ? `${personName} Community Prize` : "Community Prize";
+    subtitle = "Pick a Trend Score number. Closest guess wins the total Vox.";
+    badge = "Prize";
   }
 
   return withPreviewMeta(

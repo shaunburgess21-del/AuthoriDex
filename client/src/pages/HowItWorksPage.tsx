@@ -1076,9 +1076,9 @@ function CreditsSection() {
               Every new account starts with <VoxText text={formatVox(SIGNUP_CREDIT_GRANT)} /> so
               you can predict immediately.
             </ConceptTile>
-            <ConceptTile icon={Trophy} label="Prediction payouts" accent={accent}>
-              A winning share pays 1 Vox. Weekly Jackpot is the one shared
-              pool, for the closest closing score.
+            <ConceptTile icon={Trophy} label="Prediction rewards" accent={accent}>
+              A winning share pays 1 Vox. The Community Prize pays the total Vox
+              to the closest closing score.
             </ConceptTile>
             <ConceptTile icon={Sparkles} label="Engagement earn loop" accent={accent}>
               Vote, post insights, comment, and hit streak milestones for small
@@ -1849,7 +1849,7 @@ function PredictSection({
     if (xpActionKey === "prediction_win") {
       return (
         <span className="text-xs font-medium text-violet-500 dark:text-violet-300">
-          Payout returned
+          Reward in Vox
         </span>
       );
     }
@@ -1888,20 +1888,20 @@ function PredictSection({
           <h3 className="font-semibold">How prediction markets work</h3>
           <p className="text-sm text-muted-foreground">
             Buy shares of an outcome at the current price — the crowd&apos;s
-            odds. Get it right and each share pays out.
+            chance. Get it right and each winning share pays 1 Vox.
           </p>
         </div>
         <div className="grid gap-2.5 sm:grid-cols-2">
           <ConceptTile icon={Gauge} label="Live-price shares" accent={accent}>
-            Each winning share pays <VoxMark />1 at settlement. Price = implied odds — a
+            Each winning share pays <VoxMark />1 at settlement. Price = implied chance — a
             <VoxMark />0.30 share means a ~30% chance.
           </ConceptTile>
           <ConceptTile icon={Trophy} label="Cheaper pays bigger" accent={accent}>
             A contrarian pick at <VoxMark />0.20 pays 5×; the <VoxMark />0.80 favorite pays 1.25×.
             Sell anytime before close.
           </ConceptTile>
-          <ConceptTile icon={Sparkles} label="Weekly Jackpot" accent={accent}>
-            The exception — one shared pool for whoever guesses the closing
+          <ConceptTile icon={Sparkles} label="Community Prize" accent={accent}>
+            The exception — one shared total Vox for whoever guesses the closing
             Trend Score closest at Sunday close.
           </ConceptTile>
           <ConceptTile icon={Coins} label="Stake & settle" accent={accent}>

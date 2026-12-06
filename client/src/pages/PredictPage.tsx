@@ -233,14 +233,14 @@ const PREDICT_ONBOARDING_STEPS: readonly OnboardingStep[] = [
   {
     icon: Coins,
     heading: "Stake Vox, Win More",
-    description: "Every prediction costs Vox. Get it right and you win a share of the pool. Vox is virtual \u2014 no real money.",
+    description: "Every prediction costs Vox. Get it right and you win a share of the total Vox. Vox is virtual \u2014 no real money.",
     gradient: "from-fuchsia-500 to-pink-600",
     glow: "shadow-fuchsia-500/25",
   },
   {
     icon: LayoutGrid,
     heading: "Five Ways to Play",
-    description: "Weekly Jackpot, Up or Down, Head-to-Head, Category Races, and World Markets. Each has different rules and rewards.",
+    description: "Community Prize, Up or Down, Head-to-Head, Category Races, and World Markets. Each has different rules and rewards.",
     gradient: "from-violet-500 to-indigo-600",
     glow: "shadow-violet-500/25",
   },
@@ -374,7 +374,7 @@ const ACTIVITY_MARKET_BADGE: Record<string, { label: string; className: string }
   gainer:    { label: "Race",    className: "bg-amber-500/15 text-amber-600 dark:text-amber-400" },
   race:      { label: "Race",    className: "bg-amber-500/15 text-amber-600 dark:text-amber-400" },
   community: { label: "World",   className: "bg-violet-500/15 text-violet-600 dark:text-violet-400" },
-  jackpot:   { label: "Jackpot", className: "bg-yellow-500/15 text-yellow-600 dark:text-yellow-400" },
+  jackpot:   { label: "Prize", className: "bg-yellow-500/15 text-yellow-600 dark:text-yellow-400" },
 };
 
 type MarketType = "JACKPOT_EXACT" | "BINARY_TREND" | "VERSUS" | "COMMUNITY" | "GAINER";
@@ -383,7 +383,7 @@ type MarketType = "JACKPOT_EXACT" | "BINARY_TREND" | "VERSUS" | "COMMUNITY" | "G
 // Weekly/World toggle above the pills). These pills are Weekly-mode only.
 const PREDICTION_TYPES: { id: PredictionType; label: string; mobileLabel: string; icon: React.ReactNode }[] = [
   { id: "all", label: "All Markets", mobileLabel: "All", icon: <Sparkles className="h-4 w-4" /> },
-  { id: "jackpot", label: "Weekly Jackpot", mobileLabel: "Jackpot", icon: <Crown className="h-4 w-4" /> },
+  { id: "jackpot", label: "Community Prize", mobileLabel: "Prize", icon: <Crown className="h-4 w-4" /> },
   { id: "updown", label: "Up/Down", mobileLabel: "Up/Down", icon: <TrendingUp className="h-4 w-4" /> },
   { id: "h2h", label: "Head-to-Head", mobileLabel: "H2H", icon: <Swords className="h-4 w-4" /> },
   { id: "gainer", label: "Category Races", mobileLabel: "Races", icon: <BarChart3 className="h-4 w-4" /> },
@@ -3340,7 +3340,7 @@ export default function PredictPage() {
               className="shrink-0 text-destructive border-destructive/50"
               data-testid="button-retry-user-bets"
             >
-              Retry loading bets
+              Retry loading predictions
             </Button>
           )}
         </div>
@@ -3402,7 +3402,7 @@ export default function PredictPage() {
               </Card>
             ) : jackpotError ? (
               <Card className="p-8 text-center mb-8">
-                <p className="text-destructive mb-2">Couldn&apos;t load this week&apos;s Jackpot</p>
+                <p className="text-destructive mb-2">Couldn&apos;t load this week&apos;s Community Prize</p>
                 <p className="text-muted-foreground text-sm mb-4">Please try again in a moment.</p>
                 <Button onClick={() => refetchJackpot()} data-testid="button-retry-jackpot">Retry</Button>
               </Card>

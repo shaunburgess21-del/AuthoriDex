@@ -257,8 +257,8 @@ export const BADGES: BadgeConfig[] = [
   },
   {
     key: "jackpot_hunter",
-    name: "Jackpot Hunter",
-    description: "Win a jackpot prediction",
+    name: "Community Prize Hunter",
+    description: "Win a Community Prize prediction",
     category: BADGE_CATEGORIES.PREDICTION,
     rarity: BADGE_RARITIES.RARE,
     icon: "gem",

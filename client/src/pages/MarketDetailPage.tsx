@@ -366,7 +366,7 @@ function BinaryOutcomes({
           </div>
           <div className="text-3xl font-bold text-green-600 dark:text-green-400 font-mono">{yesEntry.percentage}%</div>
           {isResolved && (
-            <div className="text-[10px] uppercase tracking-wide text-muted-foreground mt-0.5">of pool</div>
+            <div className="text-[10px] uppercase tracking-wide text-muted-foreground mt-0.5">of total Vox</div>
           )}
           <div className="flex items-center gap-3 mt-2 text-xs text-muted-foreground">
             <span>{formatNumber(yesEntry.displayStake)} staked</span>
@@ -401,7 +401,7 @@ function BinaryOutcomes({
           </div>
           <div className="text-3xl font-bold text-[#FF0000] font-mono">{noEntry.percentage}%</div>
           {isResolved && (
-            <div className="text-[10px] uppercase tracking-wide text-muted-foreground mt-0.5">of pool</div>
+            <div className="text-[10px] uppercase tracking-wide text-muted-foreground mt-0.5">of total Vox</div>
           )}
           <div className="flex items-center gap-3 mt-2 text-xs text-muted-foreground">
             <span>{formatNumber(noEntry.displayStake)} staked</span>
@@ -506,7 +506,7 @@ function MultiOutcomes({
             >
               {entry.percentage}%{isResolved && (
                 <span className="ml-1 text-[10px] uppercase tracking-wide text-muted-foreground font-medium">
-                  of pool
+                  of total Vox
                 </span>
               )}
             </span>
@@ -615,7 +615,7 @@ function UpDownOutcomes({
                 {entry.percentage}%
               </div>
               {isResolved && (
-                <div className="text-[10px] uppercase tracking-wide text-muted-foreground mt-0.5">of pool</div>
+                <div className="text-[10px] uppercase tracking-wide text-muted-foreground mt-0.5">of total Vox</div>
               )}
               <div className="flex items-center gap-3 mt-2 text-xs text-muted-foreground">
                 <span>{formatNumber(entry.displayStake)} staked</span>
@@ -853,7 +853,7 @@ export default function MarketDetailPage() {
       }
 
       if (market.marketType === "jackpot") {
-        throw new Error("Use the jackpot entry form on this page.");
+        throw new Error("Use the Community Prize form on this page.");
       }
 
       const res = await apiRequest(
@@ -922,7 +922,7 @@ export default function MarketDetailPage() {
         // shares preview the trade variant. Falls back to the market
         // page URL on missing betId (legacy pari-mutuel rows).
         const shareUrl = data?.betId
-          ? `${origin}/share/bet/${data.betId}`
+          ? `${origin}/share/prediction/${data.betId}`
           : `${origin}/markets/${market.slug}`;
         const fallbackText = `I just backed ${entryLabel} on "${market.title}" on VoxDex!\n${shareUrl}`;
         showVoteToast(marketToastKind(market?.marketType), "Shares purchased", {
@@ -1009,7 +1009,7 @@ export default function MarketDetailPage() {
       });
       const data = await res.json().catch(() => ({}));
       if (!res.ok) {
-        const err: any = new Error(data.message || data.error || "Failed to place jackpot entry");
+        const err: any = new Error(data.message || data.error || "Couldn't save your Community Prize entry");
         err.code = data.error;
         err.suggestions = Array.isArray(data.suggestions) ? data.suggestions : [];
         throw err;
@@ -1039,7 +1039,7 @@ export default function MarketDetailPage() {
       } else {
         setJackpotSuggestions([]);
       }
-      toast.error("Failed to place jackpot entry", { description: error?.message || "Please try again." });
+      toast.error("Couldn't save your Community Prize entry", { description: error?.message || "Please try again." });
     },
   });
 
@@ -2068,7 +2068,7 @@ export default function MarketDetailPage() {
                   <p className={`mt-1 text-xs ${jackpotScoreTooHigh ? "text-amber-600 dark:text-amber-400" : "text-muted-foreground"}`}>
                     {jackpotScoreTooHigh
                       ? `The highest guess is ${JACKPOT_MAX_PREDICTED_SCORE.toLocaleString("en-US")}.`
-                      : <>Jackpot entries are unique per score and cost <VoxMark />100.</>}
+                      : <>Community Prize entries are unique per score and cost <VoxMark />100.</>}
                   </p>
                 </div>
 
@@ -2097,7 +2097,7 @@ export default function MarketDetailPage() {
                   disabled={!jackpotPredictedScore || jackpotMutation.isPending}
                   onClick={() => {
                     if (!jackpotPredictedScore) return;
-                    showVoteToast("jackpot", "Jackpot entry placed!", {
+                    showVoteToast("jackpot", "Community Prize entry saved!", {
                       description: `Your prediction ${jackpotPredictedScore.toLocaleString("en-US")} has been recorded.`,
                     });
                     jackpotMutation.mutate(jackpotPredictedScore);
@@ -2266,7 +2266,7 @@ export default function MarketDetailPage() {
                   <div className="flex items-center gap-2 mb-2">
                     <Trophy className="h-4 w-4 text-amber-600 dark:text-amber-400" />
                     <p className="text-sm font-semibold text-amber-700 dark:text-amber-300">
-                      {totalWinners > 1 ? "Jackpot winners" : "Jackpot winner"}
+                      {totalWinners > 1 ? "Community Prize winners" : "Community Prize winner"}
                     </p>
                   </div>
                   {visible.length > 0 ? (
@@ -2342,16 +2342,16 @@ export default function MarketDetailPage() {
           {/* On open markets the percentages are an investing signal
               (live crowd odds). Once resolved they're a historical
               record of how Vox ended up split, not your payout.
-              The heading + helper text + per-row "of pool" suffix all
+              The heading + helper text + per-row "of total Vox" suffix all
               flip together so the page can't be skim-read as "winning
               outcomes ranked by likelihood". */}
           <h2 className="text-lg font-serif font-bold mb-1 flex items-center gap-2">
             <Target className="h-5 w-5 text-violet-700 dark:text-violet-500" />
-            {isClosedMarket ? "Final pool split" : "Outcomes"}
+            {isClosedMarket ? "Final Vox split" : "Outcomes"}
           </h2>
           {isClosedMarket ? (
             <p className="text-xs text-muted-foreground mb-4">
-              These percentages show how the crowd staked their Vox before close — not the official outcome or your payout.
+              These percentages show how the crowd staked their Vox before close — not the official outcome or your reward.
               {isResolved ? " Official winners are pinned to the top." : ""}
             </p>
           ) : (
@@ -2399,7 +2399,7 @@ export default function MarketDetailPage() {
             <Card className="p-3 text-center">
               <Zap className="h-4 w-4 text-violet-700 dark:text-violet-500 mx-auto mb-1" />
               <p className="text-lg font-bold font-mono" data-testid="text-total-pool">{formatNumber(totalPool)}</p>
-              <p className="text-xs text-muted-foreground">Total Pool</p>
+              <p className="text-xs text-muted-foreground">Total Vox</p>
             </Card>
           )}
           <Card className="p-3 text-center">

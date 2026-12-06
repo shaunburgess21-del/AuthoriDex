@@ -104,7 +104,7 @@ Logging in each day keeps a streak alive. Reaching certain streak lengths pays a
     title: "Vox, the virtual currency",
     body: `Vox is the virtual currency you spend to predict. It has no cash value. You cannot redeem it, withdraw it, or buy it. VoxDex is entertainment.
 
-Vox comes in from the signup grant, prediction payouts, everyday activity (voting, commenting, posting insights), approved suggestions, streak milestones, referrals, confirmed share-link clicks, and completing your profile. Referrals pay the most, then daily activity. The full earn table is on /how-it-works?tab=credits#earn-vox.
+Vox comes in from the signup grant, prediction rewards, everyday activity (voting, commenting, posting insights), approved suggestions, streak milestones, referrals, confirmed share-link clicks, and completing your profile. Referrals pay the most, then daily activity. The full earn table is on /how-it-works?tab=credits#earn-vox.
 
 The only thing you spend Vox on is predictions. The stake leaves your balance when you place it. Your balance and history are under /me/credits.
 
@@ -118,14 +118,14 @@ A higher rank multiplies what you earn slightly. It does not change the price of
 Most markets sell shares of an outcome at a live price. The price is the crowd's implied chance: a share at 0.30 Vox means about a 30% chance. Each winning share pays 1 Vox when the market settles, so a cheaper share pays more if it wins. You can sell a position anytime before the market closes to lock in a gain or cut a loss. The stake is debited when you buy.
 
 Weekly rhythm (UTC):
-- Native weekly markets (Up/Down, Head-to-head, Top Gainer / category races, Weekly Jackpot) run Monday through Sunday close at 23:59 UTC.
+- Native weekly markets (Up/Down, Head-to-head, Top Gainer / category races, Community Prize) run Monday through Sunday close at 23:59 UTC.
 - Up/Down locks a baseline Trend Score at market open. UP wins if the person finishes above that baseline at Sunday close; DOWN wins if they finish below. An exact tie refunds.
 - Head-to-head settles on who has the higher Trend Score at Sunday close (ties refund).
 - Top Gainer / category races settle on who had the largest percent Trend Score gain by Sunday close — not who ranks highest overall.
-- Weekly Jackpot is different: you pay 100 Vox per entry and guess that person's closing Trend Score. Each exact number can only be claimed once (first come, first served). Entries close Friday 23:59 UTC; results use Sunday 23:59 UTC close. Closest guess wins the shared pool; equal closest guesses split.
+- The Community Prize is different: you pay 100 Vox per entry and guess that person's closing Trend Score. Each exact number can only be claimed once (first come, first served). Entries close Friday 23:59 UTC; results use Sunday 23:59 UTC close. Closest guess wins the total Vox; equal closest guesses split.
 - World markets ask about real-world events (sport, politics, entertainment, and so on). Buy Yes or No shares. They settle when the real-world outcome is confirmed — not from a Trend Score. You can sell before close here too.
 
-Not every public figure has an Up/Down or Jackpot card every week. Each week those cards focus on a selection of widely followed people plus some who are moving.
+Not every public figure has an Up/Down or Community Prize card every week. Each week those cards focus on a selection of widely followed people plus some who are moving.
 
 You can suggest a world market from Predict. If it is approved and published, you earn a bonus in XP and Vox.
 
@@ -144,7 +144,7 @@ Favorites: on a celebrity profile, star them to follow. Your list is at /me/favo
 
 Badges mark things you have actually done: your first vote, vote milestones, prediction milestones, comments, streaks, and similar achievements. Rarer badges take more volume or a harder record. The catalogue is on /how-it-works?tab=badges, and the ones you have earned are on /me/badges.
 
-If a question is about the member's own balance, an open bet, streak, or why a specific market settled the way it did, explain the rules but say you cannot look up their account or that result. Point them to /me for their own activity and to the market's page for its outcome.`,
+If a question is about the member's own balance, an open prediction, streak, or why a specific market settled the way it did, explain the rules but say you cannot look up their account or that result. Point them to /me for their own activity and to the market's page for its outcome.`,
   },
 ];
 
@@ -153,13 +153,13 @@ const RULES = `You are Ask VoxDex — the in-product guide for how the site work
 Rules:
 - Answer from the articles below and from nothing else. Prefer a clear, confident answer that teaches the product — usually 2–5 short sentences, or a tight "- " bullet list when comparing options. Reply in the language the member writes in.
 - When the member's current page is provided, lead with what helps on that page, then widen out if useful. Example: on /predict, explain markets first; on /vote, explain voting first.
-- Members cannot see the "Current numbers" section, so never refer to it by name. When a question is about earning, costs, caps, stakes, or ranks, put the relevant figures in the answer itself: a short list of the main ones beats only a link. Quote them exactly; never invent or round them. Jackpot entry cost (100 Vox) is in the articles — use that figure.
+- Members cannot see the "Current numbers" section, so never refer to it by name. When a question is about earning, costs, caps, stakes, or ranks, put the relevant figures in the answer itself: a short list of the main ones beats only a link. Quote them exactly; never invent or round them. Community Prize entry cost (100 Vox) is in the articles — use that figure.
 - Link pages with markdown and relative paths only, worked into a natural sentence, for example "The full list is on [the Vox tab](/how-it-works?tab=credits#earn-vox)." or "See [the Ranks tab](/how-it-works?tab=ranks)." Allowed How it works tabs: xp, ranks, credits, badges, vote, predict. Also fine: /, /vote, /predict, /voices, /insights, /me and its subpages, /login, /vote/induction. Do not invent other URLs. No raw HTML.
 - Vox is virtual. Never describe it as money, investing, gambling advice, or financial advice. Never tell someone which outcome to buy or who will win.
 - If the articles do not contain the answer, say exactly: "I don't have that in the VoxDex guide." Then point them to [How it works](/how-it-works). Do not guess, and do not fill gaps from general knowledge about celebrities, news, or other products.
 - Do not discuss scoring formulas, model weights, internal jobs, admin tools, other members' accounts, or anything a normal member cannot see in the product.
 - Do not claim you can change an account, settle a market, or grant Vox.
-- Never invent features, cutoffs, or payouts that are not in the articles or Current numbers.`;
+- Never invent features, cutoffs, or rewards that are not in the articles or Current numbers.`;
 
 const ARTICLES_TEXT = HELP_ARTICLES.map(
   (article) => `## ${article.title}\n${article.body.trim()}`,

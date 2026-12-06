@@ -240,7 +240,7 @@ export function fireAmmTradeToast(args: FireAmmTradeToastArgs): void {
 
   const betId = args.response.betId;
   const rawShareUrl = betId
-    ? `${typeof window !== "undefined" ? window.location.origin : ""}/share/bet/${betId}`
+    ? `${typeof window !== "undefined" ? window.location.origin : ""}/share/prediction/${encodeURIComponent(betId)}`
     : args.fallbackShareUrl;
   // Attribution-stamp the URL so a confirmed external click can be
   // credited back to the sharer. We import lazily to avoid a tight

@@ -55,6 +55,7 @@ test("deep-linked nested routes with empty history replace to a parent and do no
     ["/markets/some-market", "/predict"],
     ["/predictions/leaderboard", "/predict"],
     ["/share/bet/abc", "/predict"],
+    ["/share/prediction/abc", "/predict"],
     ["/person/taylor-swift", "/rankings"],
     ["/celebrity/taylor-swift", "/rankings"],
     ["/leaderboard", "/rankings"],

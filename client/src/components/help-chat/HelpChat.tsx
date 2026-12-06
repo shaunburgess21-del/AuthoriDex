@@ -51,7 +51,7 @@ function suggestionsForPath(pathname: string): string[] {
   if (pathname === "/predict" || pathname.startsWith("/predict/")) {
     return [
       "How do prediction markets work?",
-      "When does the Weekly Jackpot close?",
+      "When does the Community Prize close?",
       "Can I sell a position early?",
     ];
   }

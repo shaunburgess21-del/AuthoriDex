@@ -48,6 +48,7 @@ test("detail paths are recognized and list pages are not", () => {
   assert.equal(isOgDetailPath("/person/b8e77db3-7a25-4a90-bf51-e3be7f42997b"), true);
   assert.equal(isOgDetailPath("/celebrity/b8e77db3-7a25-4a90-bf51-e3be7f42997b"), true);
   assert.equal(isOgDetailPath("/share/bet/bet_123"), true);
+  assert.equal(isOgDetailPath("/share/prediction/bet_123"), true);
   assert.equal(isOgDetailPath("/insights"), true);
   assert.equal(isOgDetailPath("/explore"), true);
   assert.equal(isOgDetailPath("/"), false);
@@ -59,6 +60,8 @@ test("detail paths are recognized and list pages are not", () => {
     "/api/og/matchups/seal-team-6-vs-delta-force",
   );
   assert.equal(ogHtmlPathForSpaPath("/predict/race/abc"), "/api/og/predict/race/abc");
+  assert.equal(ogHtmlPathForSpaPath("/share/prediction/bet_123"), "/api/og/share/bet/bet_123");
+  assert.equal(ogHtmlPathForSpaPath("/share/bet/bet_123"), "/api/og/share/bet/bet_123");
   assert.equal(
     ogHtmlPathForSpaPath("/person/abc"),
     "/api/og/person/abc",

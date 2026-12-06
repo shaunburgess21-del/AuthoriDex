@@ -616,7 +616,7 @@ function usePublicBets(username: string | undefined, tab: "settled" | "active", 
         credentials: "include",
       });
       if (res.status === 403) return { __private: true };
-      if (!res.ok) throw new Error("Failed to fetch bets");
+      if (!res.ok) throw new Error("Failed to load predictions");
       return res.json();
     },
     enabled: !!username && enabled,

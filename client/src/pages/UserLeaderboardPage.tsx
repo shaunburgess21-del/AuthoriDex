@@ -88,7 +88,7 @@ const TOP_PREDICTORS_ONBOARDING_STEPS: readonly OnboardingStep[] = [
     icon: Info,
     heading: "How rankings work",
     description:
-      "Rankings use settled prediction profit and loss for the selected time window. Ties break by total wagered volume, then by earlier account creation.",
+      "Rankings use settled prediction profit and loss for the selected time window. Ties break by total Vox staked, then by earlier account creation.",
     gradient: "from-amber-500 to-orange-600",
     glow: "shadow-amber-500/25",
   },
@@ -219,7 +219,7 @@ function EmptyState() {
       </div>
       <h3 className="text-xl font-semibold mb-2">No resolved predictions yet</h3>
       <p className="text-muted-foreground text-sm max-w-sm mb-8">
-        The leaderboard fills up once prediction markets settle. Place your bets and climb the ranks.
+        The leaderboard fills up once prediction markets settle. Make a prediction and climb the ranks.
       </p>
       <Button
         className="bg-gradient-to-r from-blue-600 to-cyan-500 border-0"
@@ -335,7 +335,7 @@ function UserRow({
         <p className="font-mono text-sm text-muted-foreground tabular-nums">
           {user.volume.toLocaleString("en-US")}
         </p>
-        <p className="text-[10px] text-muted-foreground mt-0.5">wagered</p>
+        <p className="text-[10px] text-muted-foreground mt-0.5">Vox staked</p>
       </div>
 
       <div className="shrink-0 min-w-[56px] text-right hidden md:block">

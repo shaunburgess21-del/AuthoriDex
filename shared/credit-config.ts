@@ -290,7 +290,7 @@ const LEGACY_TXN_LABELS: Record<string, string> = {
   prediction_refund: "Prediction refund",
   amm_buy: "Prediction purchase",
   amm_sell: "Prediction sale",
-  jackpot_payout: "Jackpot win",
+  jackpot_payout: "Community Prize win",
   agent_topup: "Agent top-up",
   bonus: "Bonus",
   initial_grant: "Signup grant",

@@ -3,7 +3,8 @@ import { useLocation, useRoute } from "wouter";
 import { Skeleton } from "@/components/ui/skeleton";
 
 /**
- * Sprint 3 — handles human navigation to a `/share/bet/:betId` URL.
+ * Handles human navigation to `/share/prediction/:betId` and the
+ * legacy `/share/bet/:betId` alias.
  *
  * Bots never reach this component because Vercel rewrites their UA
  * directly to `/api/og/share/bet/:betId`. Humans land here, we hit the
@@ -15,9 +16,10 @@ import { Skeleton } from "@/components/ui/skeleton";
  * share URL is to drive traffic into the predict surface.
  */
 export default function ShareBetRedirect() {
-  const [, params] = useRoute<{ betId: string }>("/share/bet/:betId");
+  const [, predictionParams] = useRoute<{ betId: string }>("/share/prediction/:betId");
+  const [, legacyParams] = useRoute<{ betId: string }>("/share/bet/:betId");
   const [, setLocation] = useLocation();
-  const betId = params?.betId ?? "";
+  const betId = predictionParams?.betId ?? legacyParams?.betId ?? "";
 
   useEffect(() => {
     if (!betId) {
