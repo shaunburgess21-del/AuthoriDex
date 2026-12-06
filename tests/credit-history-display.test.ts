@@ -102,6 +102,24 @@ test("buildLedgerDisplayFallback uses friendly vote label", () => {
 test("labelForTxnType maps amm types without AMM wording", () => {
   assert.equal(labelForTxnType("amm_buy"), "Prediction purchase");
   assert.equal(labelForTxnType("amm_sell"), "Prediction sale");
+  assert.equal(labelForTxnType("amm_payout"), "Prediction reward");
+  assert.equal(labelForTxnType("amm_warmstart_payout"), "Prediction reward");
+  assert.equal(labelForTxnType("amm_void_refund"), "Prediction refund");
+
+  const payout = buildLedgerDisplayFallback("amm_payout", 40, { marketId: "m1" });
+  assert.equal(payout.displayTitle, "Prediction reward");
+  assert.doesNotMatch(payout.displayTitle, /amm/i);
+
+  const refund = buildLedgerDisplayFallback("amm_void_refund", 10, null);
+  assert.equal(refund.displayTitle, "Prediction refund");
+  assert.doesNotMatch(refund.displayTitle, /amm/i);
+});
+
+test("labelForTxnType fallback does not title-case the amm token", () => {
+  assert.equal(labelForTxnType("amm_future_type"), "Prediction Future Type");
+  assert.equal(labelForTxnType("future_grant"), "Future Grant");
+  assert.doesNotMatch(labelForTxnType("amm_seed_debit"), /amm/i);
+  assert.equal(labelForTxnType("vote_any"), "Vote");
 });
 
 test("truncateLedgerLabel shortens long insight text", () => {
