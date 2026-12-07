@@ -281,8 +281,13 @@ export function getCreditAction(key: string): CreditActionConfig | undefined {
  * facing credit history needs to render every row, including legacy
  * txnTypes that pre-date the credit_actions table (`prediction_stake`,
  * `prediction_payout`, `prediction_refund`, `jackpot_payout`,
- * `agent_topup`, `bonus`, `initial_grant`). We keep that legacy map
- * here so the Credits tab and the user history component agree.
+ * `agent_topup`, `bonus`, `initial_grant`) and AMM ledger types that
+ * are not credit actions (`amm_buy`, `amm_sell`, `amm_payout`,
+ * `amm_warmstart_payout`, `amm_void_refund`). We keep that map here
+ * so My Vox and the admin credit history agree.
+ *
+ * There is no `amm_refund` or `amm_settlement` txn type. Voids write
+ * `amm_void_refund`; house seed return writes `amm_settle_credit`.
  */
 const LEGACY_TXN_LABELS: Record<string, string> = {
   prediction_stake: "Prediction stake",
@@ -290,22 +295,38 @@ const LEGACY_TXN_LABELS: Record<string, string> = {
   prediction_refund: "Prediction refund",
   amm_buy: "Prediction purchase",
   amm_sell: "Prediction sale",
+  amm_payout: "Prediction reward",
+  amm_warmstart_payout: "Prediction reward",
+  amm_void_refund: "Prediction refund",
   jackpot_payout: "Community Prize win",
   agent_topup: "Agent top-up",
   bonus: "Bonus",
   initial_grant: "Signup grant",
 };
 
+/**
+ * Title-case an unrecognised txnType. The internal `amm` token is
+ * rewritten to "Prediction" so a future ledger type does not surface
+ * as "Amm …".
+ */
+function humaniseUnknownTxnType(txnType: string): string {
+  return txnType
+    .split("_")
+    .filter((part) => part.length > 0)
+    .map((part) => {
+      const lower = part.toLowerCase();
+      if (lower === "amm") return "Prediction";
+      return lower.charAt(0).toUpperCase() + lower.slice(1);
+    })
+    .join(" ");
+}
+
 export function labelForTxnType(txnType: string): string {
   const action = getCreditAction(txnType);
   if (action) return action.label;
-  if (LEGACY_TXN_LABELS[txnType]) return LEGACY_TXN_LABELS[txnType];
-  // Fallback: capitalise + replace underscores so unrecognised
-  // future txn types still render somewhat readably.
-  return txnType
-    .split("_")
-    .map((part) => part.charAt(0).toUpperCase() + part.slice(1))
-    .join(" ");
+  const legacy = LEGACY_TXN_LABELS[txnType];
+  if (legacy) return legacy;
+  return humaniseUnknownTxnType(txnType);
 }
 
 /**
