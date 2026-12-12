@@ -3,6 +3,8 @@
  * - Signin: email + password, with an "email code instead" fallback link.
  * - Signup: email + password (required, ≥6 chars). Verification happens at /login/verify.
  * - Google OAuth uses the existing snapshot/return mechanism in `authReturn.ts`.
+ * - Sign in with Apple is the iOS shell only (App Store 4.8). Web and Android
+ *   keep the Google button and do not render Apple.
  * The `emailAuthInProgressRef` blocks the OAuth-return effect from racing any
  * email-flow submit while we navigate to the verify page.
  */
@@ -22,6 +24,13 @@ import {
 } from "@/lib/authReturn";
 import { setPending } from "@/lib/pendingAuth";
 import { mapAuthError } from "@/lib/authErrors";
+import {
+  AppleSignIn,
+  createAppleRawNonce,
+  isAppleSignInAvailable,
+  isAppleSignInCancel,
+  sha256Hex,
+} from "@/lib/appleSignIn";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { PasswordInput } from "@/components/ui/password-input";
@@ -42,6 +51,15 @@ import { parseAuthReason, signupFormCopy } from "@/lib/signupReasonCopy";
  */
 const OTP_COOLDOWN_S = 30;
 
+/** Apple mark for the HIG Sign in with Apple button. Color follows the label. */
+function AppleLogo({ className }: { className?: string }) {
+  return (
+    <svg viewBox="0 0 24 24" className={className} aria-hidden="true" fill="currentColor">
+      <path d="M12.152 6.896c-.948 0-2.036-1.137-3.357-1.137-1.72 0-3.313 1.066-4.196 2.71-1.79 3.106-.457 7.705 1.286 10.222.853 1.23 1.87 2.613 3.207 2.56 1.286-.05 1.777-.832 3.334-.832 1.557 0 1.997.832 3.364.805 1.384-.026 2.26-1.254 3.107-2.49.98-1.43 1.384-2.813 1.41-2.885-.03-.013-2.707-1.038-2.737-4.12-.026-2.58 2.107-3.82 2.203-3.885-1.2-1.763-3.064-1.96-3.73-2.002-1.7-.137-3.12.94-3.891.94zm2.803-2.55c.7-.85 1.174-2.03 1.044-3.21-1.01.04-2.23.673-2.954 1.52-.65.75-1.22 1.95-1.066 3.1 1.126.087 2.276-.57 2.976-1.41z" />
+    </svg>
+  );
+}
+
 export default function LoginPage() {
   const [, setLocation] = useLocation();
   const { user, profile, loading: authLoading, profileLoading } = useAuth();
@@ -55,6 +73,7 @@ export default function LoginPage() {
   const [formReason, setFormReason] = useState<AuthReason | null>(initialReason);
   const [loading, setLoading] = useState(false);
   const [googleLoading, setGoogleLoading] = useState(false);
+  const [appleLoading, setAppleLoading] = useState(false);
   const [otpSending, setOtpSending] = useState(false);
   const [otpCooldown, setOtpCooldown] = useState(0);
   const [fieldError, setFieldError] = useState<{
@@ -331,6 +350,41 @@ export default function LoginPage() {
     }
   };
 
+  const handleAppleAuth = async () => {
+    if (!isAppleSignInAvailable()) return;
+    setAppleLoading(true);
+    try {
+      // Same pre-steps as Google: keep a return snapshot, and mark the intent
+      // so the direct-visit cleanup does not drop it when the sheet returns.
+      if (!hasPendingAuthReturnSnapshot()) {
+        stashAuthReturnSnapshot();
+      }
+      markAuthNavIntent();
+      const rawNonce = createAppleRawNonce();
+      const nonce = await sha256Hex(rawNonce);
+      const result = await AppleSignIn.signIn({ nonce });
+      if (!result.identityToken) {
+        throw new Error("Apple did not return an identity token.");
+      }
+      const supabase = await getSupabase();
+      const { error } = await supabase.auth.signInWithIdToken({
+        provider: "apple",
+        token: result.identityToken,
+        nonce: rawNonce,
+      });
+      if (error) throw error;
+      // The session lands in AuthContext. The effect above — the same one that
+      // finishes native Google sign-in — sends new accounts to welcome and
+      // everyone else through redirectAfterLogin.
+    } catch (error: unknown) {
+      if (isAppleSignInCancel(error)) return;
+      const mapped = mapAuthError(error);
+      toast.error("Apple sign-in failed", { description: mapped.message });
+    } finally {
+      setAppleLoading(false);
+    }
+  };
+
   const dismissReason = () => {
     // Strip ?reason= but preserve mode/email/etc. so the URL stays a
     // valid deep link to the LoginPage and a refresh doesn't re-show
@@ -357,7 +411,8 @@ export default function LoginPage() {
     setIsLogin(true);
   };
 
-  const submitDisabled = loading || otpSending || googleLoading;
+  const submitDisabled = loading || otpSending || googleLoading || appleLoading;
+  const showAppleSignIn = isAppleSignInAvailable();
   const formCopy = signupFormCopy(isLogin, formReason);
 
   return (
@@ -384,6 +439,18 @@ export default function LoginPage() {
             </CardDescription>
           </CardHeader>
           <CardContent className="space-y-4">
+            {showAppleSignIn ? (
+              <Button
+                type="button"
+                className="w-full gap-2 border-black bg-black text-white hover:bg-black hover:text-white dark:border-white dark:bg-white dark:text-black dark:hover:bg-white dark:hover:text-black"
+                onClick={handleAppleAuth}
+                disabled={submitDisabled}
+                data-testid="button-apple-signin"
+              >
+                <AppleLogo className="h-5 w-5" />
+                {appleLoading ? "Opening Apple…" : "Continue with Apple"}
+              </Button>
+            ) : null}
             <Button
               variant="outline"
               className="w-full gap-2"

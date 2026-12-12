@@ -221,7 +221,8 @@ test("version, encryption, portrait iPhone, and camera purpose string", () => {
   assert.doesNotMatch(release, /debug\.xcconfig/);
   assert.equal(pbx.includes("DEVELOPMENT_TEAM"), false);
   assert.equal(pbx.includes("PROVISIONING_PROFILE"), false);
-  assert.equal(pbx.includes("CODE_SIGN_ENTITLEMENTS"), false);
+  assert.match(debug, /CODE_SIGN_ENTITLEMENTS = App\/App\.entitlements;/);
+  assert.match(release, /CODE_SIGN_ENTITLEMENTS = App\/App\.entitlements;/);
   assert.match(pbx, /PrivacyInfo\.xcprivacy in Resources/);
 });
 
