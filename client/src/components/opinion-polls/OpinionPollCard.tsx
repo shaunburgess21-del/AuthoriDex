@@ -63,6 +63,16 @@ const OPINION_POLL_UNVOTED_PREVIEW_DESKTOP = 6;
 const OPINION_POLL_UNVOTED_PREVIEW_MOBILE_SECTION = 5;
 const DESKTOP_PREVIEW_QUERY = "(min-width: 768px)";
 
+/**
+ * Open "+N more" list in the mixed feed. Below md the rows stay in normal
+ * flow (no flex-basis 0, no overflow) so the card border box grows. From md
+ * up the same list scrolls inside the fixed-height row.
+ */
+const FEED_EXPANDED_LIST_CLASS =
+  "shrink-0 md:min-h-0 md:max-h-full md:flex-1 md:overflow-y-auto";
+const FEED_EXPANDED_BLOCK_CLASS =
+  "flex shrink-0 flex-col md:mt-auto md:min-h-0 md:flex-1 md:justify-end";
+
 function useDesktopPreview(): boolean {
   const [desktop, setDesktop] = useState(() =>
     typeof window !== "undefined" && window.matchMedia(DESKTOP_PREVIEW_QUERY).matches,
@@ -133,7 +143,11 @@ export function OpinionPollCard({
   categoryMenuDisabled?: boolean;
   /** Mixed All feed only: icon + "Pick one" between comments and the category pill. */
   showTypeCue?: boolean;
-  /** Mixed All feed only: fixed desktop height, top options, "+N more" expands in place. */
+  /**
+   * Mixed All feed only. "+N more" grows the card in normal flow so the cards
+   * below move down. From md up the row is a fixed height and the open list
+   * scrolls inside the card.
+   */
   feedLayout?: boolean;
   imageLoading?: "eager" | "lazy";
 }) {
@@ -349,7 +363,7 @@ export function OpinionPollCard({
   );
 
   return (
-    <div className={`hub-card-slot relative h-full ${feedLayout ? "md:min-h-0" : "overflow-visible"}`}>
+    <div className={cn("hub-card-slot relative", feedLayout ? "h-auto md:h-full md:min-h-0" : "h-full overflow-visible")}>
       <Card
         className={`hub-card-hover lb-row-neutral relative pt-5 px-4 sm:px-5 pb-4 sm:pb-5 ${hasVoted ? "max-md:pb-2.5 md:pb-[10px]" : ""} bg-card/80 backdrop-blur-sm flex flex-col shadow-none md:shadow-sm rounded-[12px] md:rounded-xl ${feedLayout ? "h-auto min-h-[420px] md:h-full md:min-h-0 md:overflow-hidden" : "h-full min-h-[420px] md:min-h-0"}`}
         data-testid={`opinion-poll-card-${poll.id}`}
@@ -448,12 +462,19 @@ export function OpinionPollCard({
           )
         )}
 
-        <div className={cn(feedLayout && "mt-auto flex min-h-0 flex-1 flex-col justify-end", !feedLayout && !hasVoted && "flex min-h-0 flex-1 flex-col")} data-card-tour="vote">
+        <div
+          className={cn(
+            feedLayout && !listExpanded && "mt-auto flex min-h-0 flex-1 flex-col justify-end",
+            feedLayout && listExpanded && FEED_EXPANDED_BLOCK_CLASS,
+            !feedLayout && !hasVoted && "flex min-h-0 flex-1 flex-col",
+          )}
+          data-card-tour="vote"
+        >
         {!hasVoted ? (
           <div
             className={cn(
               "space-y-1.5",
-              feedLayout && listExpanded && "min-h-0 flex-1 overflow-y-auto md:max-h-full",
+              feedLayout && listExpanded && FEED_EXPANDED_LIST_CLASS,
               !feedLayout && remainingCount === 0 && "flex min-h-0 flex-1 flex-col justify-between",
             )}
             data-swipe-scroll={feedLayout && listExpanded ? "" : undefined}
@@ -478,7 +499,7 @@ export function OpinionPollCard({
           </div>
         ) : (
           <div
-            className={cn("space-y-1.5", feedLayout && listExpanded && "min-h-0 flex-1 overflow-y-auto md:max-h-full")}
+            className={cn("space-y-1.5", feedLayout && listExpanded && FEED_EXPANDED_LIST_CLASS)}
             data-swipe-scroll={feedLayout && listExpanded ? "" : undefined}
           >
             {visibleOptions.map((option, idx) => {

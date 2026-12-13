@@ -13,7 +13,7 @@ import {
   SwipeNavigator,
   type SwipeNavigatorHandle,
 } from "@/components/vote/SwipeNavigator";
-import { SWIPE_EDGE_INSET_PX, type SwipeDirection } from "@/components/vote/swipeGesture";
+import { SWIPE_EDGE_INSET_PX, swipeFrameHeight, type SwipeDirection } from "@/components/vote/swipeGesture";
 import { isDiscussionShellOpen } from "@/lib/discussionShell";
 import { logFunnelEvent } from "@/lib/funnelTelemetry";
 import { tipDebug } from "@/lib/tipDebug";
@@ -304,7 +304,10 @@ export function MatchupCategorySwipe<T extends SwipeTrialMatchup>({
   const pageRef = useRef<HTMLDivElement>(null);
   const swipeRef = useRef<SwipeNavigatorHandle>(null);
   const [frameHeight, setFrameHeight] = useState<number | null>(null);
+  const frameHeightRef = useRef<number | null>(null);
   const [smoothHeight, setSmoothHeight] = useState(false);
+  // Content growth (Pick one "+N more") snaps. A swipe to another card still eases.
+  const [snapHeight, setSnapHeight] = useState(false);
   const [inView, setInView] = useState(false);
   const [tipInView, setTipInView] = useState(false);
   const tipInViewRef = useRef(false);
@@ -323,17 +326,51 @@ export function MatchupCategorySwipe<T extends SwipeTrialMatchup>({
   }, []);
 
   useLayoutEffect(() => {
+    if (!snapHeight) return;
+    const frame = window.requestAnimationFrame(() => setSnapHeight(false));
+    return () => window.cancelAnimationFrame(frame);
+  }, [snapHeight]);
+
+  useLayoutEffect(() => {
     const page = pageRef.current;
     if (page) page.inert = false;
     if (!page || !paging) return;
+    let frame = 0;
+    let fromContent = false;
     const apply = () => {
-      const next = page.offsetHeight;
-      if (next > 0) setFrameHeight((prev) => (prev === next ? prev : next));
+      // The pager's own height can clamp the page wrapper. The card border
+      // box is what has to push the next feed card down.
+      const card = page.querySelector<HTMLElement>(".shadcn-card");
+      const next = swipeFrameHeight(page.offsetHeight, card?.offsetHeight ?? 0);
+      if (next <= 0) return;
+      const prev = frameHeightRef.current;
+      if (fromContent && prev != null && prev !== next) setSnapHeight(true);
+      if (prev !== next) {
+        frameHeightRef.current = next;
+        setFrameHeight(next);
+      }
     };
     apply();
+    fromContent = true;
     const observer = new ResizeObserver(apply);
     observer.observe(page);
-    return () => observer.disconnect();
+    const card = page.querySelector<HTMLElement>(".shadcn-card");
+    if (card) observer.observe(card);
+    // Option rows mount and unmount on "+N more". Measure after that layout,
+    // including when a ResizeObserver misses the border-box change.
+    const mutation = new MutationObserver(() => {
+      if (frame) cancelAnimationFrame(frame);
+      frame = requestAnimationFrame(() => {
+        frame = 0;
+        apply();
+      });
+    });
+    mutation.observe(page, { childList: true, subtree: true });
+    return () => {
+      if (frame) cancelAnimationFrame(frame);
+      observer.disconnect();
+      mutation.disconnect();
+    };
   }, [displayedId, paging]);
 
   useEffect(() => {
@@ -635,11 +672,14 @@ export function MatchupCategorySwipe<T extends SwipeTrialMatchup>({
         ref={setTipFrame}
         className={cn(
           "swipe-trial-pager relative min-w-0 [overflow-anchor:none]",
-          smoothHeight && "transition-[height] duration-300 ease-out motion-reduce:transition-none",
+          smoothHeight && !snapHeight && "transition-[height] duration-300 ease-out motion-reduce:transition-none",
         )}
         style={{
+          // Clip both axes. overflow-y: visible lets a late height update paint
+          // the open option list over the card below; clip keeps that ink inside
+          // the box that the next feed card sits under.
           overflowX: "clip",
-          overflowY: "visible",
+          overflowY: "clip",
           touchAction: "pan-y",
           height: frameHeight ?? undefined,
         }}

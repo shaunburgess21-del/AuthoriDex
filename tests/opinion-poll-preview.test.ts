@@ -19,6 +19,16 @@ describe("pick one card preview count", () => {
     assert.match(card, /View all \{options\.length\} options/);
   });
 
+  it("grows the mixed-feed +N more list in normal flow below md", () => {
+    assert.match(card, /const FEED_EXPANDED_LIST_CLASS =\n {2}"shrink-0 md:min-h-0 md:max-h-full md:flex-1 md:overflow-y-auto"/);
+    assert.match(card, /const FEED_EXPANDED_BLOCK_CLASS =\n {2}"flex shrink-0 flex-col md:mt-auto md:min-h-0 md:flex-1 md:justify-end"/);
+    assert.equal(card.includes("min-h-0 flex-1 overflow-y-auto"), false);
+    assert.match(card, /feedLayout \? "h-auto md:h-full md:min-h-0" : "h-full overflow-visible"/);
+    assert.match(card, /feedLayout && listExpanded && FEED_EXPANDED_LIST_CLASS/);
+    assert.equal(card.match(/feedLayout && listExpanded && FEED_EXPANDED_LIST_CLASS/g)?.length, 2);
+    assert.match(card, /feedLayout && !listExpanded && "mt-auto flex min-h-0 flex-1 flex-col justify-end"/);
+  });
+
   it("stretches the Opinion Polls swiper to its tallest slide without a desktop height lock", () => {
     const sectionAt = vote.indexOf('testIdPrefix="section-opinion-polls"');
     const section = vote.slice(sectionAt, sectionAt + 220);
