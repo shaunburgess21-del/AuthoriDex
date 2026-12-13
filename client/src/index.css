@@ -535,6 +535,17 @@
     mask-image: linear-gradient(to right, transparent 0%, black 24px, black calc(100% - 24px), transparent 100%);
   }
 
+  /* Phone chip rows: hide every chip that is not fully in view. The gradient
+     is set per frame from --chip-clip-mask so a label is never left as "Hea". */
+  .chip-clip-mask {
+    -webkit-mask-image: var(--chip-clip-mask);
+    mask-image: var(--chip-clip-mask);
+    -webkit-mask-repeat: no-repeat;
+    mask-repeat: no-repeat;
+    -webkit-mask-size: 100% 100%;
+    mask-size: 100% 100%;
+  }
+
   /* Premium scrollbar for overlays - slate-700 thumb on transparent track */
   .premium-scrollbar {
     scrollbar-width: thin;

@@ -14,6 +14,7 @@ We collect personal information in three ways: information you give us, informat
 
 - **Account information:** email address; password (stored securely as a hash, never in plaintext); username and any profile details you choose to add
 - **Authentication identifiers** when you sign in via Google or another third-party provider (typically your email address, name, and a unique account identifier)
+- **Sign in with Apple** (iOS app): your name and email, or a private relay email, when you choose to share them. We use this only to create and manage your account
 - **User content:** votes, predictions, comments, and any other content you submit
 - **Communications:** messages you send to us, including support requests
 
@@ -34,7 +35,7 @@ We collect this data through standard web technologies and through analytics int
 
 We may receive information about you from:
 
-- **Third-party authentication providers** (e.g., Google) when you sign in with them, limited to what they share based on your privacy settings with that provider and the permissions you grant
+- **Third-party authentication providers** (such as Google, and Apple when you use Sign in with Apple) when you sign in with them, limited to what you choose to share. From Apple that is your name and email, or a private relay email, and we use it only for your account
 - **Public sources** that we use to populate the Service's content about public figures (news, encyclopedic content, public search trends) — this is not "personal information about you" but information about the people the Service tracks
 - **Service providers** who help us operate the Service (described in Section 6)
 
@@ -79,6 +80,7 @@ We use trusted third-party service providers ("**operators**" in POPIA terms; "*
 | **Resend** | Transactional email delivery | United States |
 | **Microsoft 365** | Business email, internal communication | Global |
 | **Google (OAuth, optional analytics)** | Optional sign-in; aggregated usage analytics | Global |
+| **Apple (Sign in with Apple)** | Optional iOS sign-in. Name and email, or a private relay email, when you choose to share them, used only for your account | Apple |
 
 These providers may process your personal information only to the extent necessary to provide their services to us. We have written agreements with each that require appropriate confidentiality and security protections.
 
