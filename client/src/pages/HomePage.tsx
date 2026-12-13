@@ -156,7 +156,7 @@ function MarketPulseCard({
   
   return (
     <div 
-      className={`w-[min(100%,20rem)] max-w-full min-w-0 shrink-0 md:w-auto md:max-w-none md:min-w-0 md:shrink h-full rounded-xl ${cardClass} transition-all duration-200`}
+      className={`w-full min-w-0 md:w-auto md:max-w-none h-full rounded-xl ${cardClass} transition-all duration-200`}
       data-testid={`pulse-card-${type}`}
     >
       <div className={`px-3 sm:px-4 ${collapsed ? 'py-4' : 'pt-5 pb-4'}`}>
@@ -165,14 +165,14 @@ function MarketPulseCard({
           onClick={onToggle}
           data-testid={`pulse-header-${type}`}
         >
-          <div className={`h-9 w-9 rounded-lg flex items-center justify-center ${iconBgClass}`}>
+          <div className={`h-9 w-9 shrink-0 rounded-lg flex items-center justify-center ${iconBgClass}`}>
             <Icon className={`h-4 w-4 ${iconColor}`} />
           </div>
-          <div className="flex-1">
+          <div className="min-w-0 flex-1">
             <h3 className="text-sm font-semibold text-foreground dark:text-slate-100">{title}</h3>
             <p className="text-[10px] text-muted-foreground dark:text-slate-500 uppercase tracking-wider">{subtitle}</p>
           </div>
-          <div className={`h-6 w-6 rounded-md flex items-center justify-center bg-muted/50 dark:bg-slate-700/30 transition-transform duration-200 ${collapsed ? '' : 'rotate-180'}`}>
+          <div className={`h-6 w-6 shrink-0 rounded-md flex items-center justify-center bg-muted/50 dark:bg-slate-700/30 transition-transform duration-200 ${collapsed ? '' : 'rotate-180'}`}>
             <ChevronDown className="h-4 w-4 text-muted-foreground dark:text-slate-400 group-hover:text-foreground dark:group-hover:text-slate-200 transition-colors" />
           </div>
         </div>
@@ -640,7 +640,7 @@ export default function HomePage() {
       */}
       <div className="container mx-auto min-w-0 max-w-7xl px-2 sm:px-4 pt-[18px] pb-8" data-content-section>
                             <HomeIntro />
-                            <div className="flex w-full min-w-0 max-w-full gap-4 overflow-x-auto scrollbar-hide pb-6 mb-0 md:grid md:grid-cols-3 md:overflow-visible md:pb-2 md:mb-4" data-testid="market-pulse-row">
+                            <div className="flex w-full min-w-0 max-w-full flex-col gap-3 pb-6 mb-0 md:grid md:grid-cols-3 md:gap-4 md:overflow-visible md:pb-2 md:mb-4" data-testid="market-pulse-row">
                 <MarketPulseCard 
                   title="Daily Movers" 
                   icon={Activity} 

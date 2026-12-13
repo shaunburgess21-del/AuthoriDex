@@ -2,7 +2,7 @@ import { useEffect, useRef, useCallback, RefObject } from "react";
 
 export function useScrollHint<T extends HTMLElement = HTMLDivElement>(
   ref: RefObject<T | null>,
-  { distance = 40, duration = 600, delay = 200 } = {}
+  { distance = 40, duration = 600, delay = 200, enabled = true } = {},
 ) {
   const hasAnimated = useRef(false);
   const observerRef = useRef<IntersectionObserver | null>(null);
@@ -21,6 +21,8 @@ export function useScrollHint<T extends HTMLElement = HTMLDivElement>(
   }, [distance, duration, delay]);
 
   useEffect(() => {
+    if (!enabled) return;
+
     const tryObserve = () => {
       const el = ref.current;
       if (!el || hasAnimated.current) return;
@@ -58,5 +60,5 @@ export function useScrollHint<T extends HTMLElement = HTMLDivElement>(
         observerRef.current = null;
       }
     };
-  }, [ref, animate]);
+  }, [ref, animate, enabled]);
 }

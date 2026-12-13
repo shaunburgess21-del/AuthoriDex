@@ -3676,7 +3676,11 @@ export default function VotePage() {
                   onCycle={cycleMyVotesFilter}
                 />
               ) : null}
-              <ScrollMaskedChipRow className="pb-1 relative flex-1 min-w-0" reserveStartPadding={false}>
+              <ScrollMaskedChipRow
+                className="pb-1 relative flex-1 min-w-0"
+                reserveStartPadding={false}
+                completeChips
+              >
                 {SECTION_TOGGLES.map((section) => {
                   const cueKind = voteSectionCueKind(section);
                   const cueLabel = VOTE_SECTION_CUE_LABELS[section];
@@ -3691,7 +3695,7 @@ export default function VotePage() {
                   )}
                   <button
                     onClick={() => selectVoteSection(section)}
-                    className={`flex items-center gap-2 px-3 sm:px-4 py-2 rounded-lg text-sm font-medium whitespace-nowrap transition-all min-w-fit focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2 ${
+                    className={`flex items-center gap-2 px-2 sm:px-4 py-2 rounded-lg text-sm font-medium whitespace-nowrap transition-all min-w-fit focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2 ${
                       activeSection === section
                         ? "bg-cyan-500/25 dark:bg-cyan-500/20 text-cyan-600 dark:text-cyan-400 border border-cyan-500/50 dark:border-cyan-400/40 shadow-sm shadow-cyan-500/30 dark:shadow-cyan-500/20"
                         : FILTER_INACTIVE_SECTION_TOGGLE
