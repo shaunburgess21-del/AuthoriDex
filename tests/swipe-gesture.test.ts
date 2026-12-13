@@ -23,6 +23,7 @@ import {
   pointerStartsInScreenEdge,
   pointerTargetYieldsSwipeNav,
   shouldSuppressPostSwipeClick,
+  swipeFrameHeight,
   swipeClickRole,
   swipeCommitDirection,
   swipeNavShouldIgnoreGesture,
@@ -130,6 +131,25 @@ test("DOM helpers no-op where Element is unavailable", () => {
   assert.equal(elementCanScrollHorizontally({ nodeType: 1 } as Element), false);
   assert.equal(elementCanScrollVertically({ nodeType: 1 } as Element), false);
   assert.equal(pointerTargetYieldsSwipeNav(null, { nodeType: 1 } as Element), false);
+});
+
+test("the category pager frame follows a card that grew past its page wrapper", () => {
+  assert.equal(swipeFrameHeight(640, 640), 640);
+  assert.equal(swipeFrameHeight(640, 980), 980);
+  assert.equal(swipeFrameHeight(980, 640), 980);
+  assert.equal(swipeFrameHeight(0, 420), 420);
+  assert.equal(swipeFrameHeight(420, 0), 420);
+  assert.equal(swipeFrameHeight(0, 0), 0);
+  assert.equal(swipeFrameHeight(Number.NaN, 500), 500);
+  assert.equal(swipeFrameHeight(-1, 10), 10);
+
+  const pager = readFileSync(
+    new URL("../client/src/components/vote/MatchupCategorySwipe.tsx", import.meta.url),
+    "utf8",
+  );
+  assert.match(pager, /swipeFrameHeight\(page\.offsetHeight, card\?\.offsetHeight \?\? 0\)/);
+  assert.match(pager, /overflowY: "clip"/);
+  assert.match(pager, /new MutationObserver/);
 });
 
 test("paging yields an expanded vertical list and detail navigation does not", () => {

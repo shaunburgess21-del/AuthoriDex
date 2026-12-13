@@ -157,6 +157,18 @@ export const SWIPE_CLICK_EXEMPT_ATTR = "data-swipe-click-exempt";
 /** Expanded in-card lists. The pager must not claim a drag that starts here. */
 export const SWIPE_VERTICAL_SCROLL_SELECTOR = "[data-swipe-scroll]";
 
+/**
+ * Pixel height for the mixed-feed category pager.
+ * The page wrapper can stay at the pager's previous locked height while the
+ * card's border box grows (Pick one "+N more"). Follow the card so the next
+ * feed card moves down with it. A non-positive or non-finite reading is ignored.
+ */
+export function swipeFrameHeight(pageHeight: number, cardHeight: number): number {
+  const page = Number.isFinite(pageHeight) && pageHeight > 0 ? pageHeight : 0;
+  const card = Number.isFinite(cardHeight) && cardHeight > 0 ? cardHeight : 0;
+  return Math.max(page, card);
+}
+
 export type SwipeClickRole = "vote" | "change" | "remove" | "confirm" | "other";
 
 export interface SwipeClickNode {
